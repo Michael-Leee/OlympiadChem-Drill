@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const realEditionOf = q => q.displayEdition ?? q.realEdition ?? q.edition ?? 39;
 const sourceOf = q => q.source || (q.edition === 0 ? 'league' : q.edition === 41 ? 'huaying' : 'chemy');
-const SOURCE_RANK = {guochu:0, chemy:1, huaying:2, gcho:3, ucho:4, league:9};
+const SOURCE_RANK = {guochu:0, chemy:1, huaying:2, gcho:3, ucho:4, qby:5, flchem:6, tbn:6, gamma:6, league:9};
 const sourceRank = s => SOURCE_RANK[s] ?? 5;
 const editionOf = q => realEditionOf(q);
 const paperKey = q => {
@@ -17,7 +17,7 @@ const paperKey = q => {
   if (src === 'chemy' && e === 39) return String(q.paper);       // 历史特例
   return `${e}-${src}-${q.paper}`;
 };
-const groupKeyOf = q => { const s = sourceOf(q); if (s === 'gcho' || s === 'ucho') return `${q.edition}-${s}`; return `${realEditionOf(q)}-${s}`; };
+const groupKeyOf = q => { const s = sourceOf(q); if (['gcho','ucho','qby','flchem','tbn','gamma'].includes(s)) return `${q.edition}-${s}`; return `${realEditionOf(q)}-${s}`; };
 const editionLabel = (e, src) => {
   if (String(e) === '0') return '化学联赛';
   if (src === 'huaying' || String(e) === '41') return `化英社${e === 41 ? 40 : e}届`;
@@ -228,7 +228,7 @@ function editionValues(list) {
     const k = groupKeyOf(q);
     if (!groups.has(k)) {
       const src = sourceOf(q);
-      const isSim = src === 'gcho' || src === 'ucho';
+      const isSim = ['gcho','ucho','qby','flchem','tbn','gamma'].includes(src);
       groups.set(k, {e: isSim ? (q.displayEdition ?? q.edition) : realEditionOf(q), src, key: k, label: isSim ? (q.sourcePaperLabel || null) : null});
     }
   }
