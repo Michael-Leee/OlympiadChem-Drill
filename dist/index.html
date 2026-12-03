@@ -11,10 +11,10 @@
   <link rel="stylesheet" href="interface.css?v=watermark-v4-clean">
   <link rel="stylesheet" href="ai-paper.css?v=workspace-v2">
   <script src="mirror.js?v=2" defer></script>
-  <link rel="stylesheet" href="vendor/katex/katex.min.css?v=mineru-all-v17">
-<link rel="stylesheet" href="assets/chem-content.css?v=mineru-all-v17">
-<script src="vendor/katex/katex.min.js?v=mineru-all-v17" defer></script>
-<script src="assets/chem-math.js?v=mineru-all-v17" defer></script>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css?v=mineru-all-v20">
+<link rel="stylesheet" href="assets/chem-content.css?v=mineru-all-v20">
+<script src="vendor/katex/katex.min.js?v=mineru-all-v20" defer></script>
+<script src="assets/chem-math.js?v=mineru-all-v20" defer></script>
 <script src="app.js?v=mineru-all-v20" defer></script>
   <script src="paper-engine.js?v=topic-conversation-v1" defer></script>
   <script src="lecture-format.js?v=1" defer></script>
@@ -28,7 +28,7 @@
 <body class="show-introduction">
   <a class="skip" href="#reading">跳转到题目</a>
   <header class="site-header">
-    <a class="site-brand" href="#about" aria-label="化竞组卷网首页"><img src="assets/logo-wordmark.png?v=mineru-all-v12" alt="ChemDrill 化竞组卷网" width="200" height="61"></a>
+    <a class="site-brand" href="#about" aria-label="化竞组卷网首页"><img src="assets/logo-wordmark.png?v=mineru-all-v20" alt="ChemDrill 化竞组卷网" width="200" height="61"></a>
     <div class="header-tools">
       <button id="account-launch" type="button">登录 / 我的题库</button>
       <button class="ai-launch" id="ai-launch" aria-haspopup="dialog" aria-controls="ai-dialog" disabled>AI 组卷</button>
@@ -74,7 +74,7 @@
       <footer class="copyright">题目与参考答案版权归化学奥林匹克原命题组所有，仅供学术交流使用，请勿用于任何形式的商业用途。</footer>
     </section>
     <div class="reading" id="reading" tabindex="-1" hidden>
-      <img class="reader-watermark" src="assets/logo-watermark.png?v=mineru-all-v12" alt="" aria-hidden="true" width="700" height="280">
+      <img class="reader-watermark" src="assets/logo-watermark.png?v=mineru-all-v20" alt="" aria-hidden="true" width="700" height="280">
       <div class="topic-head"><div><h1 id="topic-title">化学竞赛专题题库</h1><p id="topic-summary" role="status">正在加载题库，请稍候…</p></div><div class="downloads" id="downloads"></div></div>
       <div class="selection-tools" id="selection-tools"><button id="select-visible" aria-haspopup="dialog" aria-controls="question-picker">按题目 / 试卷选题</button><span id="selection-count" role="status">已选 0 题</span><button id="download-selected" disabled>下载选题 PDF</button><button id="clear-selection" disabled>清空</button></div>
       <section id="favorites-controls" hidden aria-label="收藏筛选"><div class="account-actions"><label>专题<select id="favorites-topic"><option value="all">全部专题</option></select></label><label>搜索收藏<input id="favorites-search" type="search" placeholder="题名、题干关键词"></label></div><label class="auto-favorite-label"><input type="checkbox" data-auto-favorite checked>保存或下载组卷后自动收藏</label><p id="favorites-status" role="status"></p><button id="favorites-login" type="button">登录查看收藏</button><div class="account-actions"><button id="favorites-prev">上一页</button><span id="favorites-page"></span><button id="favorites-next">下一页</button></div></section>
