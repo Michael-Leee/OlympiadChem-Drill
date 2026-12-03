@@ -17,7 +17,7 @@ const paperKey = q => {
   if (src === 'chemy' && e === 39) return String(q.paper);       // 历史特例
   return `${e}-${src}-${q.paper}`;
 };
-const groupKeyOf = q => { const s = sourceOf(q); if (['gcho','ucho','qby','flchem','tbn','gamma'].includes(s)) return `${q.edition}-${s}`; return `${realEditionOf(q)}-${s}`; };
+const groupKeyOf = q => { const s = sourceOf(q); if (['gcho','ucho','flchem','tbn','gamma'].includes(s)) return `${q.edition}-${s}`; return `${realEditionOf(q)}-${s}`; };
 const editionLabel = (e, src) => {
   if (String(e) === '0') return '化学联赛';
   if (src === 'huaying' || String(e) === '41') return `化英社${e === 41 ? 40 : e}届`;
@@ -228,7 +228,7 @@ function editionValues(list) {
     const k = groupKeyOf(q);
     if (!groups.has(k)) {
       const src = sourceOf(q);
-      const isSim = ['gcho','ucho','qby','flchem','tbn','gamma'].includes(src);
+      const isSim = ['gcho','ucho','flchem','tbn','gamma'].includes(src);
       groups.set(k, {e: isSim ? (q.displayEdition ?? q.edition) : realEditionOf(q), src, key: k, label: isSim ? (q.sourcePaperLabel || null) : null});
     }
   }
