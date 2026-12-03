@@ -233,8 +233,8 @@ function editionValues(list) {
     }
   }
   return [...groups.values()].sort((a, b) => {
-    if (b.e !== a.e) return b.e - a.e;
     if (sourceRank(a.src) !== sourceRank(b.src)) return sourceRank(a.src) - sourceRank(b.src);
+    if (b.e !== a.e) return b.e - a.e;
     const na = Number((String(a.label||'').match(/模拟(\d+)$/)||[])[1]||0);
     const nb = Number((String(b.label||'').match(/模拟(\d+)$/)||[])[1]||0);
     return na - nb;
