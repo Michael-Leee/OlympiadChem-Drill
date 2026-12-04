@@ -19,7 +19,7 @@ const paperKey = q => {
 };
 const groupKeyOf = q => { const s = sourceOf(q); if (['gcho','ucho','qby','flchem','tbn','gamma'].includes(s)) return `${q.edition}-${s}`; return `${realEditionOf(q)}-${s}`; };
 const editionLabel = (e, src) => {
-  if (String(e) === '0') return '化学联赛';
+  if (String(e) === '0') return '中国化学会 化学联赛';
   if (src === 'huaying' || String(e) === '41') return `化英社${e === 41 ? 40 : e}届`;
   if (src === 'guochu') return `第${e}届国初`;
   if (src === 'gcho') return `质心（${e}）国初模拟`;
@@ -686,7 +686,7 @@ async function loadLibrary() {
     if (questions.some(q => !Number.isInteger(numbers[q.id]) || summaries[q.id] === undefined)) throw new Error('编号与题库不一致');
     topicIndex = Object.fromEntries(topics.map((t,i)=>[t,i]));
     byId = new Map(questions.map(q => [q.id,q])); byTopic = new Map(topics.map(t => [t,questions.filter(q => q.topic === t)]));
-    for (const q of questions) paperLabels.set(paperKey(q),sourceOf(q)==='guochu' ? `第${realEditionOf(q)}届国初真题` : editionOf(q) === 0 ? `第${q.paper}届化学联赛` : (sourceOf(q)==='chemy' ? `${editionOf(q) === 41 ? '化英社40届' : 'chemy第'+editionOf(q)+'届'} · ${q.sourcePaperLabel || '模拟试题 '+q.paper}` : (q.sourcePaperLabel || `${editionOf(q)}届`)));
+    for (const q of questions) paperLabels.set(paperKey(q),sourceOf(q)==='guochu' ? `第${realEditionOf(q)}届国初真题` : editionOf(q) === 0 ? `中国化学会 第${q.paper}届化学联赛` : (sourceOf(q)==='chemy' ? `${editionOf(q) === 41 ? '化英社40届' : 'chemy第'+editionOf(q)+'届'} · ${q.sourcePaperLabel || '模拟试题 '+q.paper}` : (q.sourcePaperLabel || `${editionOf(q)}届`)));
     $('library-status').textContent = `${questions.length} 道题 · ${new Set(questions.map(paperKey)).size} 份试卷`;
     $('search-topic').innerHTML = option('all','全部专题','all')+topics.map(t => option(t,t,'all')).join('');
     $('search-edition').innerHTML = option('all','全部届次','all')+editionValues(questions).map(g => option(editionKey(g),groupLabel(g),'all')).join('');
