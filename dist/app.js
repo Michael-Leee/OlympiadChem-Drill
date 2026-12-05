@@ -686,7 +686,7 @@ async function loadLibrary() {
   } catch (error) {
     ready = false; document.body.dataset.loadError = (error && (error.message || String(error))) || 'unknown'; $('search-launch').disabled = true;
     $('topic-summary').textContent = '题库尚未加载完成';
-    $('library-status').innerHTML = '题库暂时无法加载。<br><button id="retry-library">重新加载</button>';
+    $('library-status').innerHTML = 'ERR:' + String((error&&error.message)||error).replace(/[<>&]/g,'') + '<br><button id="retry-library">重新加载</button>';
     $('retry-library').addEventListener('click',() => { $('library-status').textContent = '正在重新加载题库…'; loadLibrary(); });
     $('directory-tree').innerHTML = '<p class="loading-note">题库加载后显示目录。</p>';
     $('questions').setAttribute('aria-busy','false');
