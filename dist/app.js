@@ -487,64 +487,32 @@ async function ensureAllPresentation() {
 }
 function prepareSearchIndex() {
   if (indexPromise) return indexPromise;
-  indexPromise = (async () => { await ensureAllPresentation();
+  indexPromise = (async () => {
+    let summaries = {};
+    try { summaries = await fetchJSON(`summaries.json?v=${ASSET_VER}`); } catch (e) { summaries = {}; }
     return await new Promise(resolve => {
-    const items = []; let offset = 0;
-    function batch() {
-      const end = Math.min(offset+65,questions.length);
-      for (;offset<end;offset++) {
-        const q = questions[offset], body = htmlText(presentation[q.id].body), title = normalizeText(questionTitle(q,body));
-        items.push({q,title,body,titleLower:normalizeText(q.title || '').toLowerCase(),bodyLower:body.toLowerCase(),answer:null,answerLower:null});
+      const items = []; let offset = 0;
+      function batch() {
+        const end = Math.min(offset + 65, questions.length);
+        for (; offset < end; offset++) {
+          const q = questions[offset];
+          const summary = summaries[q.id] || '';
+          const title = normalizeText(questionTitle(q, summary));
+          items.push({
+            q, title, body: summary,
+            num: String(numbers[q.id] || ''),
+            titleLower: normalizeText(q.title || '').toLowerCase(),
+            bodyLower: summary.toLowerCase(),
+            answer: null, answerLower: null
+          });
+        }
+        if (offset < questions.length) setTimeout(batch, 0);
+        else { searchIndex = items; resolve(items); }
       }
-      if (offset < questions.length) setTimeout(batch,0);
-      else { searchIndex = items; resolve(items); }
-    }
-    batch();
+      batch();
     });
   })();
   return indexPromise;
-}
-function refreshSearchPapers() {
-  const topic = $('search-topic').value, edition = $('search-edition').value, selected = $('search-paper').value;
-  const candidates = questions.filter(q => (topic === 'all' || q.topic === topic) && (edition === 'all' || groupKeyOf(q) === edition));
-  const keys = [...new Set(candidates.map(paperKey))];
-  $('search-paper').innerHTML = option('all','全部试卷',selected) + keys.map(key => option(key,paperLabel(key),selected)).join('');
-  if (!keys.includes(selected)) $('search-paper').value = 'all';
-}
-function highlight(text, terms) {
-  const lower = text.toLowerCase(), ranges = [];
-  for (const term of terms) {
-    let start = 0;
-    while ((start = lower.indexOf(term,start)) !== -1) { ranges.push([start,start+term.length]); start += term.length; }
-  }
-  ranges.sort((a,b) => a[0]-b[0]);
-  const merged = [];
-  for (const range of ranges) {
-    if (merged.length && range[0] <= merged[merged.length-1][1]) merged[merged.length-1][1] = Math.max(range[1],merged[merged.length-1][1]);
-    else merged.push([...range]);
-  }
-  let result = '', cursor = 0;
-  for (const [start,end] of merged) { result += escapeHtml(text.slice(cursor,start))+`<mark>${escapeHtml(text.slice(start,end))}</mark>`; cursor = end; }
-  return result+escapeHtml(text.slice(cursor));
-}
-function snippet(item, terms) {
-  const text = item.answerMatch ? item.answer : item.body;
-  const lower = text.toLowerCase();
-  const hits = terms.map(term => lower.indexOf(term)).filter(index => index >= 0);
-  const start = Math.max(0,(hits.length ? Math.min(...hits) : 0)-34);
-  const excerpt = text.slice(start,start+155);
-  return (start ? '…' : '')+highlight(excerpt,terms)+(start+155<text.length ? '…' : '');
-}
-function appendResults(reset = false) {
-  if (reset) { $('search-results').innerHTML = ''; shownResults = 0; }
-  $('more-results')?.remove();
-  const batch = searchMatches.slice(shownResults,shownResults+60);
-  $('search-results').insertAdjacentHTML('beforeend',batch.map(item => {
-    const q = item.q;
-    return `<button class="search-result" data-search-question="${escapeHtml(q.id)}"><span class="result-meta">${escapeHtml(q.topic)} · 专题第 ${numbers[q.id]} 题 · ${escapeHtml(paperLabel(paperKey(q)))} · 原第 ${q.number} 题</span><span class="result-title">${highlight(item.title,searchTerms)}</span><span class="result-snippet">${item.answerMatch ? '<span class="result-answer">答案匹配：</span>' : ''}${snippet(item,searchTerms)}</span></button>`;
-  }).join(''));
-  shownResults += batch.length;
-  if (shownResults < searchMatches.length) $('search-results').insertAdjacentHTML('beforeend',`<button id="more-results" class="more-results">继续显示（${shownResults} / ${searchMatches.length}）</button>`);
 }
 function searchState() {
   return {query:normalizeText($('search-input').value),topic:$('search-topic').value,edition:$('search-edition').value,paper:$('search-paper').value,answers:$('search-answers').checked};
@@ -563,11 +531,15 @@ async function runSearch() {
   const candidates = searchIndex.filter(item => (state.topic === 'all' || item.q.topic === state.topic) && (state.edition === 'all' || groupKeyOf(item.q) === state.edition) && (state.paper === 'all' || paperKey(item.q) === state.paper));
   const matches = [];
   for (const item of candidates) {
-    const mainMatch = terms.every(term => item.titleLower.includes(term) || item.bodyLower.includes(term));
+    const mainMatch = terms.every(term => item.titleLower.includes(term) || item.bodyLower.includes(term) || (item.num && item.num === term));
     let answerMatch = false;
     if (!mainMatch && state.answers) {
-      if (item.answer === null) { item.answer = htmlText(presentation[item.q.id].answer); item.answerLower = item.answer.toLowerCase(); }
-      answerMatch = terms.every(term => item.titleLower.includes(term) || item.bodyLower.includes(term) || item.answerLower.includes(term));
+      if (item.answer === null) {
+        const pv = presentation[item.q.id];
+        item.answer = pv ? htmlText(pv.answer) : '';
+        item.answerLower = item.answer.toLowerCase();
+      }
+      answerMatch = terms.every(term => item.titleLower.includes(term) || item.bodyLower.includes(term) || (item.num && item.num === term) || item.answerLower.includes(term));
     }
     if (mainMatch || answerMatch) matches.push({...item,answerMatch,rank:(answerMatch ? 0 : 10)+terms.filter(term => item.titleLower.includes(term)).length*5});
   }
