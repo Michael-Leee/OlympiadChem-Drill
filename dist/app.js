@@ -28,7 +28,7 @@ const editionLabel = (e, src) => {
   return `${e}届`;
 };
 
-const ORG_BY_SOURCE = {guochu:'国初真题', gcho:'质心', ucho:'质心', huaying:'化英社', flchem:'FL', league:'化学联赛', chemy:'Chemy 模拟', qby:'清北营', tbn:'TBN', gamma:'γChO'};
+const ORG_BY_SOURCE = {guochu:'国初真题', gcho:'质心', ucho:'质心', chemy:'质心', huaying:'化英社', flchem:'FL', league:'化学联赛', qby:'清北营', tbn:'TBN', gamma:'γChO'};
 const orgOf = q => {
   const lab = String(q.sourcePaperLabel || '');
   if (/清北营/.test(lab)) return '清北营';
