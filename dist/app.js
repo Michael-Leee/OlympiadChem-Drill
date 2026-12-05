@@ -514,6 +514,13 @@ function prepareSearchIndex() {
   })();
   return indexPromise;
 }
+function refreshSearchPapers() {
+  const topic = $('search-topic').value, edition = $('search-edition').value, selected = $('search-paper').value;
+  const candidates = questions.filter(q => (topic === 'all' || q.topic === topic) && (edition === 'all' || groupKeyOf(q) === edition));
+  const keys = [...new Set(candidates.map(paperKey))];
+  $('search-paper').innerHTML = option('all','全部试卷',selected) + keys.map(key => option(key,paperLabel(key),selected)).join('');
+  if (!keys.includes(selected)) $('search-paper').value = 'all';
+}
 function searchState() {
   return {query:normalizeText($('search-input').value),topic:$('search-topic').value,edition:$('search-edition').value,paper:$('search-paper').value,answers:$('search-answers').checked};
 }
@@ -684,9 +691,9 @@ async function loadLibrary() {
     if (!showingIntroduction) writeUrl(target,false);
     if (target && !showingIntroduction) scrollToQuestion(target,false);
   } catch (error) {
-    ready = false; document.body.dataset.loadError = (error && (error.message || String(error))) || 'unknown'; $('search-launch').disabled = true;
+    ready = false; $('search-launch').disabled = true;
     $('topic-summary').textContent = '题库尚未加载完成';
-    $('library-status').innerHTML = 'ERR:' + String((error&&error.message)||error).replace(/[<>&]/g,'') + '<br><button id="retry-library">重新加载</button>';
+    $('library-status').innerHTML = '题库暂时无法加载。<br><button id="retry-library">重新加载</button>';
     $('retry-library').addEventListener('click',() => { $('library-status').textContent = '正在重新加载题库…'; loadLibrary(); });
     $('directory-tree').innerHTML = '<p class="loading-note">题库加载后显示目录。</p>';
     $('questions').setAttribute('aria-busy','false');
