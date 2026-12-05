@@ -167,6 +167,92 @@ function startExport(kind='questions') {
   };
   exportWorker.postMessage({kind:answers?'answers':'questions',items:snapshot.map(q => ({id:q.id})),version:'source-cuts-v3',title:`${label} · ${snapshot.map(q => `${q.topic}第${numbers[q.id]}题`).join('、')}`});
 }
+
+// 共享：A3 答题卡（按第35届 Chemy 官方答题卡版式：A3 横向双栏、左侧密封线、按小问分框）
+function buildAnswerSheet(items, name) {
+  const esc = escapeHtml;
+  let total = 0;
+  const cards = items.map((it, i) => {
+    const id = it.id || it;
+    const q = byId.get(id) || {};
+    const bodyHtml = (presentation[id] && presentation[id].body) || '';
+    const ansHtml = (presentation[id] && presentation[id].answer) || '';
+    let bodyTxt = '', ansTxt = '';
+    try { bodyTxt = htmlText(bodyHtml); } catch (e) { bodyTxt = ''; }
+    try { ansTxt = htmlText(ansHtml); } catch (e) { ansTxt = ''; }
+
+    const sm = (String(q.title || '') + ' ' + bodyTxt).match(/[（(]\s*(\d+(?:\.\d+)?)\s*分\s*[)）]/);
+    const score = sm ? Number(sm[1]) : 0;
+    total += score;
+    const num = numbers[id] || (i + 1);
+
+    // 小问编号：body 里的 <strong>1-2-1</strong>
+    let subs = [...new Set([...bodyHtml.matchAll(/<strong>\s*(\d+-\d+(?:-\d+)?)\s*<\/strong>/g)].map(m => m[1]))];
+    subs = subs.filter(x => !subs.some(o => o !== x && o.startsWith(x + '-')));
+
+    // 每个小问是「画图」还是「填空」：看该小问后的文字
+    const parts = subs.length ? subs.map((sn, k) => {
+      const next = subs[k + 1];
+      const seg = (bodyTxt.split(sn)[1] || '');
+      const cut = next ? seg.split(next)[0] : seg;
+      const asksFigure = /画出|画出的结构|结构简式|结构式|画出.*构象|标注|在图中/.test(cut.slice(0, 90));
+      return { sn, asksFigure };
+    }) : [{ sn: '', asksFigure: /画出|结构简式|结构式|构象/.test(bodyTxt) }];
+
+    // 每小问块：画图给方框，填空给下划线
+    const cellH = parts.length > 2 ? 34 : (parts.length === 2 ? 46 : 58);
+    const inner = parts.map(pt => {
+      const head = pt.sn ? `<span class="sn">${pt.sn}</span>` : '';
+      return pt.asksFigure
+        ? `<div class="cell" style="height:${cellH}mm">${head}</div>`
+        : `<div class="blank" style="height:${Math.max(20, cellH * 0.55)}mm">${head}<i></i><i></i><i></i></div>`;
+    }).join('');
+
+    return `<section class="card">
+      <h4>第 ${i + 1} 题${score ? `（${score} 分）` : ''}</h4>
+      <div class="cells">${inner}</div>
+    </section>`;
+  }).join('');
+
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(name)} · 答题卡</title>
+<style>
+@page{size:A3 landscape;margin:10mm 10mm 8mm 26mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:"Songti SC","SimSun",serif;font-size:10pt;color:#000}
+.page{column-count:2;column-gap:10mm;column-rule:.4pt solid #ccc}
+.seal{position:fixed;left:4mm;top:0;bottom:0;width:18mm;border-right:.6pt dashed #888;writing-mode:vertical-rl;
+  display:flex;align-items:center;justify-content:center;gap:22mm;font-size:9pt;color:#333;letter-spacing:.35em}
+.seal u{text-decoration:none;border-bottom:.6pt solid #333;height:26mm;display:inline-block;min-width:6mm}
+.card{break-inside:avoid;page-break-inside:avoid;margin-bottom:5mm}
+.card h4{font-size:10.5pt;margin:0 0 1.5mm;font-weight:600}
+.cells{display:flex;flex-wrap:wrap;gap:2mm}
+.cell{position:relative;border:.6pt solid #555;border-radius:0;flex:1 1 45%;min-width:45mm}
+.cell .sn{position:absolute;top:.8mm;left:1.4mm;font-size:8pt;color:#333}
+.blank{position:relative;flex:1 1 90%;padding:1mm 2mm 0 1.4mm;display:flex;flex-direction:column;justify-content:space-around}
+.blank .sn{position:absolute;top:.8mm;left:1.4mm;font-size:8pt;color:#333}
+.blank i{display:block;border-bottom:.5pt solid #aaa;height:0;margin:0 0 0 9mm}
+.head{column-span:all;border-bottom:1pt solid #000;padding-bottom:2mm;margin-bottom:3mm;text-align:center}
+.head h1{font-size:13pt;margin:0 0 1mm;letter-spacing:.06em}
+.head .meta{font-size:8.5pt;color:#444}
+table.score{column-span:all;border-collapse:collapse;margin:0 auto 3mm;font-size:8.5pt}
+table.score td,table.score th{border:.5pt solid #333;padding:1mm 3mm;text-align:center;min-width:12mm}
+</style></head><body>
+<div class="seal"><span>姓名 <u></u></span><span>学校 <u></u></span><span>赛区 <u></u></span></div>
+<div class="head"><h1>${esc(name)}　答 卷</h1>
+<div class="meta">共 ${items.length} 题 · 满分 ${total || '—'} 分</div></div>
+<table class="score"><tr><th>题号</th>${items.map((_, i) => `<td>${i + 1}</td>`).join('')}<td>总分</td></tr>
+<tr><th>得分</th>${items.map(() => '<td></td>').join('')}<td></td></tr></table>
+<div class="page">${cards}</div>
+<script>window.addEventListener('load',function(){setTimeout(function(){window.print();},350);});</script>
+</body></html>`;
+}
+function openAnswerSheet(items, name) {
+  const w = window.open('', '_blank');
+  if (!w) return false;
+  w.document.open(); w.document.write(buildAnswerSheet(items, name)); w.document.close();
+  return true;
+}
+window.ChemySheet = { build: buildAnswerSheet, open: openAnswerSheet };
 function exportFailed(message,button='export-start',label='题目') {
   cancelExport(); $('export-status').textContent = message; $(button).textContent = `重试下载${label} PDF`;
 }
@@ -204,6 +290,14 @@ $('questions').addEventListener('click',event => {
   if (button) openExport([button.dataset.downloadQuestion],false);
 });
 $('export-start').addEventListener('click',()=>startExport('questions'));
+$('export-sheet')?.addEventListener('click',()=>{
+  if (exportBusy) return;
+  const snapshot = exportItems.slice();
+  if (!snapshot.length) return;
+  const name = snapshot.length === 1 ? `${snapshot[0].topic}·专题第${numbers[snapshot[0].id]}题` : `选题 ${snapshot.length} 题`;
+  if (!openAnswerSheet(snapshot, name)) $('export-status').textContent = '浏览器拦截了新窗口，请允许弹窗后重试。';
+  else $('export-status').textContent = '答题卡已在新窗口打开，可直接打印或另存为 PDF。';
+});
 $('export-answers').addEventListener('click',()=>startExport('answers'));
 for (const id of ['export-close','export-cancel']) $(id).addEventListener('click',() => {cancelExport();$('export-dialog').close();});
 $('export-dialog').addEventListener('close',cancelExport);
@@ -520,6 +614,41 @@ function refreshSearchPapers() {
   const keys = [...new Set(candidates.map(paperKey))];
   $('search-paper').innerHTML = option('all','全部试卷',selected) + keys.map(key => option(key,paperLabel(key),selected)).join('');
   if (!keys.includes(selected)) $('search-paper').value = 'all';
+}
+function highlight(text, terms) {
+  const lower = text.toLowerCase(), ranges = [];
+  for (const term of terms) {
+    let start = 0;
+    while ((start = lower.indexOf(term,start)) !== -1) { ranges.push([start,start+term.length]); start += term.length; }
+  }
+  ranges.sort((a,b) => a[0]-b[0]);
+  const merged = [];
+  for (const range of ranges) {
+    if (merged.length && range[0] <= merged[merged.length-1][1]) merged[merged.length-1][1] = Math.max(range[1],merged[merged.length-1][1]);
+    else merged.push([...range]);
+  }
+  let result = '', cursor = 0;
+  for (const [start,end] of merged) { result += escapeHtml(text.slice(cursor,start))+`<mark>${escapeHtml(text.slice(start,end))}</mark>`; cursor = end; }
+  return result+escapeHtml(text.slice(cursor));
+}
+function snippet(item, terms) {
+  const text = item.answerMatch ? item.answer : item.body;
+  const lower = text.toLowerCase();
+  const hits = terms.map(term => lower.indexOf(term)).filter(index => index >= 0);
+  const start = Math.max(0,(hits.length ? Math.min(...hits) : 0)-34);
+  const excerpt = text.slice(start,start+155);
+  return (start ? '…' : '')+highlight(excerpt,terms)+(start+155<text.length ? '…' : '');
+}
+function appendResults(reset = false) {
+  if (reset) { $('search-results').innerHTML = ''; shownResults = 0; }
+  $('more-results')?.remove();
+  const batch = searchMatches.slice(shownResults,shownResults+60);
+  $('search-results').insertAdjacentHTML('beforeend',batch.map(item => {
+    const q = item.q;
+    return `<button class="search-result" data-search-question="${escapeHtml(q.id)}"><span class="result-meta">${escapeHtml(q.topic)} · 专题第 ${numbers[q.id]} 题 · ${escapeHtml(paperLabel(paperKey(q)))} · 原第 ${q.number} 题</span><span class="result-title">${highlight(item.title,searchTerms)}</span><span class="result-snippet">${item.answerMatch ? '<span class="result-answer">答案匹配：</span>' : ''}${snippet(item,searchTerms)}</span></button>`;
+  }).join(''));
+  shownResults += batch.length;
+  if (shownResults < searchMatches.length) $('search-results').insertAdjacentHTML('beforeend',`<button id="more-results" class="more-results">继续显示（${shownResults} / ${searchMatches.length}）</button>`);
 }
 function searchState() {
   return {query:normalizeText($('search-input').value),topic:$('search-topic').value,edition:$('search-edition').value,paper:$('search-paper').value,answers:$('search-answers').checked};
