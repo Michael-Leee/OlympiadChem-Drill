@@ -13,7 +13,7 @@
   function syncTools(){
     el('ai-undo').disabled=state.generating||state.exporting||!state.undo.length;
     el('ai-answers-toggle').disabled=!state.items.length;
-    el('ai-result').querySelectorAll('[data-ai-word],[data-ai-export],[data-ai-print]').forEach(button=>{button.disabled=state.generating||state.exporting||!state.items.length;});
+    el('ai-result').querySelectorAll('[data-ai-word],[data-ai-export],[data-ai-print],[data-ai-sheet]').forEach(button=>{button.disabled=state.generating||state.exporting||!state.items.length;});
   }
   function retry(query,editing){
     state.retry={query,editing};el('ai-retry').hidden=false;
@@ -489,6 +489,74 @@
     }catch(_){state.worker?.terminate();state.worker=null;state.exporting=false;busy(false);el('ai-export-status').textContent='PDF 生成失败，请重试下载。';}
   }
   document.querySelectorAll('[data-ai-export]').forEach(button=>button.addEventListener('click',()=>download(button.dataset.aiExport)));
+  function sheetHtml() {
+    const items = state.items, name = state.concept?.name || '专题练习';
+    const esc = window.escapeHtml || (t => String(t));
+    const blocks = items.map((it, i) => {
+      const q = byId.get(it.id) || {};
+      const ans = (presentation[it.id] && presentation[it.id].answer) || '';
+      let txt = '';
+      try { txt = (typeof htmlText === 'function') ? htmlText(ans) : String(ans).replace(/<[^>]+>/g, ''); } catch (e) { txt = ''; }
+      const chars = txt.replace(/\s/g, '').length;
+      const figs = (ans.match(/<img/g) || []).length;
+      // 答案文字折算行数（每行约 40 字），至少 4 行；图片每张额外 22mm
+      const lines = Math.max(4, Math.ceil(chars / 40));
+      const hmm = Math.min(210, Math.max(32, 16 + (lines + figs * 3) * 8));
+      const sm = (String(q.title || '') + ' ' + txt).match(/[（(]\s*(\d+(?:\.\d+)?)\s*分/);
+      const score = sm ? `（${sm[1]} 分）` : '';
+      const topic = esc(q.topic || '');
+      const num = numbers[it.id] || (i + 1);
+      const lineCount = Math.ceil((hmm - 12) / 8);
+      const linesHtml = '<i></i>'.repeat(Math.max(1, lineCount));
+      return `<section class="blk">
+        <h4><b>练习 ${i + 1} · 专题第 ${num} 题</b><span>${esc(topic)} ${score}</span></h4>
+        ${figs ? '<p class="hint">本题含图示作答区，请在图区标注。</p>' : ''}
+        <div class="area" style="height:${hmm}mm">${linesHtml}</div>
+        <footer>得分 ________　评卷人 ________</footer>
+      </section>`;
+    }).join('');
+    const scoreSum = items.reduce((a, it) => {
+      const q = byId.get(it.id) || {};
+      const m = String(q.title || '').match(/[（(]\s*(\d+(?:\.\d+)?)\s*分/);
+      return a + (m ? Number(m[1]) : 0);
+    }, 0);
+    return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>${esc(name)} · A3 答题卡</title>
+<style>
+@page { size: A3 portrait; margin: 10mm 12mm 8mm; }
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:10.5pt;color:#111}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:2mm;margin-bottom:4mm}
+.sheet-head h1{font-size:15pt;margin:0}
+.sheet-head .meta{font-size:9.5pt;color:#444;text-align:right;line-height:1.5}
+.fill{display:flex;gap:8mm;font-size:10.5pt;margin-bottom:4mm}
+.fill span{flex:1;border-bottom:1px solid #555;padding-bottom:1mm}
+.blk{break-inside:avoid;page-break-inside:avoid;border:1px solid #bbb;border-radius:2mm;padding:3mm 4mm 2mm;margin-bottom:4mm}
+.blk h4{display:flex;justify-content:space-between;font-size:11pt;margin:0 0 2mm;font-weight:600}
+.blk h4 span{font-weight:400;color:#555}
+.blk .hint{margin:0 0 1.5mm;font-size:9pt;color:#777}
+.area{display:flex;flex-direction:column;justify-content:space-between}
+.area i{display:block;border-bottom:1px dashed #c8c8c8;height:0}
+.blk footer{margin-top:2mm;font-size:9pt;color:#555;text-align:right}
+.sheet-foot{position:running(foot);font-size:9pt;color:#666;text-align:center;margin-top:3mm}
+</style></head><body>
+<div class="sheet-head"><h1>${esc(name)} · 答题卡（A3）</h1>
+<div class="meta">共 ${items.length} 题 · 合计 ${scoreSum || '—'} 分<br>Chemy 化学竞赛题库</div></div>
+<div class="fill"><span>姓名</span><span>学校</span><span>考号</span></div>
+${blocks}
+<p class="sheet-foot">— 答题卡结束 —</p>
+<script>window.addEventListener('load',function(){setTimeout(function(){window.print();},350);});</script>
+</body></html>`;
+  }
+  function openSheet() {
+    if (state.generating || state.exporting || !state.items.length) return;
+    const w = window.open('', '_blank');
+    if (!w) { el('ai-export-status').textContent = '浏览器拦截了新窗口，请允许弹窗后重试。'; return; }
+    w.document.open(); w.document.write(sheetHtml()); w.document.close();
+    el('ai-export-status').textContent = '答题卡已在新窗口打开，可直接打印或另存为 PDF。';
+  }
+  document.querySelectorAll('[data-ai-sheet]').forEach(b => b.addEventListener('click', openSheet));
+
   document.querySelectorAll('[data-ai-word]').forEach(button=>button.addEventListener('click',async()=>{
     if(state.exporting||state.worker||state.generating||button.disabled||!state.items.length)return;
     const answers=button.dataset.aiWord==='answers',kind=answers?'答案':'题目';

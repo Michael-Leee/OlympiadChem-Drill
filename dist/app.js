@@ -196,13 +196,24 @@ function buildAnswerSheet(items, name) {
       const seg = (bodyTxt.split(sn)[1] || '');
       const cut = next ? seg.split(next)[0] : seg;
       const asksFigure = /画出|画出的结构|结构简式|结构式|画出.*构象|标注|在图中/.test(cut.slice(0, 90));
-      return { sn, asksFigure };
-    }) : [{ sn: '', asksFigure: /画出|结构简式|结构式|构象/.test(bodyTxt) }];
+      return { sn, asksFigure, text: cut };
+    }) : [{ sn: '', asksFigure: /画出|结构简式|结构式|构象/.test(bodyTxt), text: bodyTxt }];
+
+    // 题干图（按需贴进具体小问的框里）
+    const allFigs = [...new Set([...bodyHtml.matchAll(/<img[^>]+src="([^"]+)"/g)].map(m => m[1].split('?')[0]))];
 
     // 每小问块：画图给方框，填空给下划线
-    const cellH = parts.length > 2 ? 34 : (parts.length === 2 ? 46 : 58);
-    const inner = parts.map(pt => {
+    const cellH = parts.length > 2 ? 38 : (parts.length === 2 ? 50 : 60);
+    let figCursor = 0;
+    const inner = parts.map((pt, k) => {
       const head = pt.sn ? `<span class="sn">${pt.sn}</span>` : '';
+      // 该小问是否要求在「图上」标构型 / 圈位置 / 画层
+      const needOnFigure = pt.text && /构型\s*[（(]\s*[RSrs]|标出[^。；]{0,8}(位置|构型)|圈出|在附[图页]|在图中|在图上|画出[^。；]{0,6}层/.test(pt.text);
+      const src = needOnFigure ? (allFigs[figCursor] || allFigs[k] || allFigs[0]) : null;
+      if (src) figCursor++;
+      if (src) {
+        return `<div class="cell cell-fig" style="height:${cellH + 14}mm">${head}<img src="${esc(src)}" alt="在图上作答"></div>`;
+      }
       return pt.asksFigure
         ? `<div class="cell" style="height:${cellH}mm">${head}</div>`
         : `<div class="blank" style="height:${Math.max(20, cellH * 0.55)}mm">${head}<i></i><i></i><i></i></div>`;
@@ -227,6 +238,8 @@ body{margin:0;font-family:"Songti SC","SimSun",serif;font-size:10pt;color:#000}
 .card h4{font-size:10.5pt;margin:0 0 1.5mm;font-weight:600}
 .cells{display:flex;flex-wrap:wrap;gap:2mm}
 .cell{position:relative;border:.6pt solid #555;border-radius:0;flex:1 1 45%;min-width:45mm}
+.cell-fig{display:flex;align-items:center;justify-content:center;padding:5mm 3mm 2mm}
+.cell-fig img{max-height:100%;max-width:100%;object-fit:contain}
 .cell .sn{position:absolute;top:.8mm;left:1.4mm;font-size:8pt;color:#333}
 .blank{position:relative;flex:1 1 90%;padding:1mm 2mm 0 1.4mm;display:flex;flex-direction:column;justify-content:space-around}
 .blank .sn{position:absolute;top:.8mm;left:1.4mm;font-size:8pt;color:#333}
