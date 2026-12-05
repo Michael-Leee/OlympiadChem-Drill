@@ -27,6 +27,16 @@ const editionLabel = (e, src) => {
   if (src === 'chemy') return `chemy第${e}届`;
   return `${e}届`;
 };
+
+const ORG_BY_SOURCE = {guochu:'国初真题', gcho:'质心', ucho:'质心', huaying:'化英社', flchem:'化英社', league:'化学联赛', chemy:'Chemy 模拟', qby:'清北营', tbn:'清北营', gamma:'γChO'};
+const orgOf = q => {
+  const lab = String(q.sourcePaperLabel || '');
+  if (/清北营/.test(lab)) return '清北营';
+  if (/化英社/.test(lab)) return '化英社';
+  if (/质心/.test(lab)) return '质心';
+  if (/γChO/i.test(lab)) return 'γChO';
+  return ORG_BY_SOURCE[sourceOf(q)] || '其他';
+};
 const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 let questions = [], presentation = {}, numbers = {}, summaries = {}, loadedTopics = new Set(), topicIndex = {}, pdfVersion = 'topic-numbering-v1', numberingVersion = '';
 let byId = new Map(), byTopic = new Map(), paperLabels = new Map();
@@ -418,7 +428,10 @@ function renderDirectory(list) {
     expandedByTopic.set(activeTopic,expanded);
   }
   $('directory-count').textContent = `${list.length} 道题 · 点击标题定位原题`;
-  $('directory-tree').innerHTML = editionValues(list).map(g => {
+  const orgList = [...new Set(list.map(orgOf))];
+  const treeHtml = orgList.map(org => {
+    const sub = list.filter(q => orgOf(q) === org);
+    const inner = editionValues(sub).map(g => {
     const editionQs = list.filter(q => groupKeyOf(q) === editionKey(g));
     const ekey = `edition-${editionKey(g)}`;
     const papers = [...new Set(editionQs.map(paperKey))].sort((a,b) => {
@@ -430,7 +443,10 @@ function renderDirectory(list) {
       const pkey = `paper-${p}`;
       return `<details class="paper-group" data-group="${pkey}"${expanded.has(pkey) ? ' open' : ''}><summary>${escapeHtml(shortPaperLabel(items[0]))}<span class="group-count">${items.length} 题</span></summary>${items.map(q => `<a class="directory-item" href="?question=${encodeURIComponent(q.id)}#${slugByTopic[q.topic]}" data-question="${escapeHtml(q.id)}"><span class="directory-number">专题第 ${numbers[q.id]} 题</span>${escapeHtml(questionTitle(q))}</a>`).join('')}</details>`;
     }).join('')}</details>`;
-  }).join('') || '<p class="loading-note">当前筛选下没有题目，请选择其他试卷。</p>';
+    }).join('');
+    return `<details class="org-group" data-group="org-${escapeHtml(org)}"><summary>${escapeHtml(org)}<span class="group-count">${sub.length} 题</span></summary>${inner}</details>`;
+  }).join('');
+  $('directory-tree').innerHTML = treeHtml || '<p class="loading-note">当前筛选下没有题目，请选择其他试卷。</p>';
 }
 function markQuestion(id, reveal = false) {
   activeQuestion = id;
