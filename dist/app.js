@@ -8,7 +8,7 @@ const ASSET_VER = 'mineru-all-v20';  // PDFs served from raw: excluded from Page
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const realEditionOf = q => q.displayEdition ?? q.realEdition ?? q.edition ?? 39;
-const sourceOf = q => q.source || (q.edition === 0 ? 'league' : q.edition === 41 ? 'huaying' : 'chemy');
+const sourceOf = q => q.source || (q.edition === 0 ? 'league' : (q.edition === 41 || q.edition === 38 || q.edition === 39) ? 'huaying' : 'chemy');
 const SOURCE_RANK = {guochu:0, chemy:1, huaying:2, gcho:3, ucho:4, qby:5, flchem:6, tbn:6, gamma:6, league:9};
 const sourceRank = s => SOURCE_RANK[s] ?? 5;
 const editionOf = q => realEditionOf(q);
