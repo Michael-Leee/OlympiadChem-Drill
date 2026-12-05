@@ -684,7 +684,7 @@ async function loadLibrary() {
     if (!showingIntroduction) writeUrl(target,false);
     if (target && !showingIntroduction) scrollToQuestion(target,false);
   } catch (error) {
-    ready = false; $('search-launch').disabled = true;
+    ready = false; document.body.dataset.loadError = (error && (error.message || String(error))) || 'unknown'; $('search-launch').disabled = true;
     $('topic-summary').textContent = '题库尚未加载完成';
     $('library-status').innerHTML = '题库暂时无法加载。<br><button id="retry-library">重新加载</button>';
     $('retry-library').addEventListener('click',() => { $('library-status').textContent = '正在重新加载题库…'; loadLibrary(); });
