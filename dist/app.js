@@ -243,6 +243,11 @@ function editionValues(list) {
 }
 const editionKey = g => g.key || `${g.e}-${g.src}`;
 const groupLabel = g => g.label || editionLabel(g.e, g.src);
+const paperOrd = q => {
+  const m = String((q && q.sourcePaperLabel) || '').match(/模拟试题\s*(\d+)/);
+  if (m) return +m[1];
+  return Number(q && q.paper) || 0;
+};
 function option(value, label, selected) {
   return `<option value="${escapeHtml(value)}"${String(value) === String(selected) ? ' selected' : ''}>${escapeHtml(label)}</option>`;
 }
@@ -292,7 +297,7 @@ function renderFilters() {
   const editions = editionValues(all);
   if (selectedEdition !== 'all' && !editions.map(editionKey).includes(selectedEdition)) selectedEdition = 'all';
   const candidates = all.filter(q => selectedEdition === 'all' || groupKeyOf(q) === selectedEdition);
-  const papers = [...new Set(candidates.map(paperKey))].sort((a,b) => { const qa=candidates.find(q=>paperKey(q)===a), qb=candidates.find(q=>paperKey(q)===b); return qa.number-qb.number || a.localeCompare(b); });
+  const papers = [...new Set(candidates.map(paperKey))].sort((a,b) => { const qa=candidates.find(q=>paperKey(q)===a), qb=candidates.find(q=>paperKey(q)===b); return paperOrd(qa)-paperOrd(qb) || a.localeCompare(b); });
   if (selectedPaper !== 'all' && !papers.includes(selectedPaper)) selectedPaper = 'all';
   $('edition-select').innerHTML = option('all','全部届次',selectedEdition) + editions.map(g => option(editionKey(g),groupLabel(g),selectedEdition)).join('');
   $('paper-select').innerHTML = option('all','全部试卷',selectedPaper) + papers.map(p => option(p,paperLabel(p),selectedPaper)).join('');
@@ -311,7 +316,7 @@ function renderDirectory(list) {
     const ekey = `edition-${editionKey(g)}`;
     const papers = [...new Set(editionQs.map(paperKey))].sort((a,b) => {
       const qa=editionQs.find(q=>paperKey(q)===a), qb=editionQs.find(q=>paperKey(q)===b);
-      return (qa?.number||0)-(qb?.number||0) || a.localeCompare(b);
+      return paperOrd(qa)-paperOrd(qb) || a.localeCompare(b);
     });
     return `<details class="edition-group" data-group="${ekey}"${expanded.has(ekey) ? ' open' : ''}><summary>${groupLabel(g)}<span class="group-count">${editionQs.length} 题</span></summary>${papers.map(p => {
       const items = editionQs.filter(q => paperKey(q) === p);
