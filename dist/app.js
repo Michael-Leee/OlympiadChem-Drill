@@ -428,7 +428,9 @@ function renderDirectory(list) {
     expandedByTopic.set(activeTopic,expanded);
   }
   $('directory-count').textContent = `${list.length} 道题 · 点击标题定位原题`;
-  const orgList = [...new Set(list.map(orgOf))];
+  const ORG_ORDER = ['化学联赛','国初真题','化英社','Chemy 模拟','质心','清北营','γChO','TBN','FL'];
+  const orgRank = o => { const i = ORG_ORDER.indexOf(o); return i < 0 ? 99 : i; };
+  const orgList = [...new Set(list.map(orgOf))].sort((a,b) => orgRank(a) - orgRank(b) || a.localeCompare(b,'zh-CN'));
   const treeHtml = orgList.map(org => {
     const sub = list.filter(q => orgOf(q) === org);
     const inner = editionValues(sub).map(g => {
