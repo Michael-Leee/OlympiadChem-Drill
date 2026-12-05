@@ -461,12 +461,21 @@ async function fetchJSON(path) {
   try { const r = await fetch(path); if (!r.ok) throw 0; return r.json(); }
   catch (e) { const r = await (window.ChemyMirror ? ChemyMirror.fetch(path) : fetch(path)); if (!r.ok) throw new Error('题库加载失败'); return r.json(); }
 }
+let PRES_INDEX = null;
 async function ensureTopic(topic) {
   if (loadedTopics.has(topic)) return;
   const i = topicIndex[topic];
   if (i === undefined) return;
-  const part = await fetchJSON(`presentation-${i}.json?v=${ASSET_VER}`);
-  Object.assign(presentation, part); loadedTopics.add(topic);
+  if (!PRES_INDEX) {
+    try { PRES_INDEX = await (await fetch(`presentation-index.json?v=${ASSET_VER}`)).json(); }
+    catch (e) { PRES_INDEX = {}; }
+  }
+  const n = Number(PRES_INDEX[String(i)] || 1);
+  const paths = [];
+  for (let c = 0; c < n; c++) paths.push(`presentation-${i}-${c}.json?v=${ASSET_VER}`);
+  const parts = await Promise.all(paths.map(fetchJSON));
+  parts.forEach(p => Object.assign(presentation, p));
+  loadedTopics.add(topic);
 }
 async function ensureAllPresentation() {
   await Promise.all(topics.map(t => ensureTopic(t)));
