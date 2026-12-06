@@ -19,7 +19,7 @@ const paperKey = q => {
 };
 const groupKeyOf = q => { const s = sourceOf(q); if (['gcho','ucho','qby','flchem','tbn','gamma'].includes(s)) return `${q.edition}-${s}`; return `${realEditionOf(q)}-${s}`; };
 const editionLabel = (e, src) => {
-  if (String(e) === '0') return '中国化学会 化学联赛';
+  if (String(e) === '0') return '质心联赛';
   if (src === 'huaying' || String(e) === '41') return `化英社${e === 41 ? 40 : e}届`;
   if (src === 'guochu') return `第${e}届国初`;
   if (src === 'gcho') return `质心（${e}）国初模拟`;
@@ -28,7 +28,7 @@ const editionLabel = (e, src) => {
   return `${e}届`;
 };
 
-const ORG_BY_SOURCE = {guochu:'国初真题', gcho:'质心', ucho:'质心', chemy:'质心', huaying:'化英社', flchem:'FL', league:'化学联赛', qby:'清北营', tbn:'TBN', gamma:'γChO'};
+const ORG_BY_SOURCE = {guochu:'国初真题', gcho:'质心', ucho:'质心', chemy:'质心', huaying:'化英社', flchem:'FL', league:'质心', qby:'清北营', tbn:'TBN', gamma:'γChO'};
 const orgOf = q => {
   const lab = String(q.sourcePaperLabel || '');
   if (/清北营/.test(lab)) return '清北营';
