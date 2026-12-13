@@ -468,6 +468,13 @@ function markQuestion(id, reveal = false) {
 function renderQuestion(q) {
     const score = q.points == null ? '' : `（${q.points} 分${q.percent == null ? '' : '，占 '+q.percent+'%'}）`;
     const answerOpen = openAnswers.has(q.id);
+    if (!presentation[q.id]) {
+      ensureQuestion(q.id).then(ok => {
+        if (!ok) return;
+        const y = window.scrollY; render(); window.scrollTo(0, y);
+      });
+      return `<article class="question is-loading" id="${escapeHtml(q.id)}" tabindex="-1"><div class="q-meta"><span class="topic-badge">${q.topic}</span><span>专题第 ${numbers[q.id]} 题</span></div><p class="q-loading">正在读取本题正文…</p></article>`;
+    }
     return `<article class="question" id="${escapeHtml(q.id)}" tabindex="-1"><div class="q-meta"><span class="topic-badge">${q.topic}</span><span>专题第 ${numbers[q.id]} 题</span>${q.points == null ? '' : `<span>${q.points} 分</span>`}</div><h2 class="q-title">第 ${numbers[q.id]} 题　${presentation[q.id].titleHtml || q.titleHtml || escapeHtml(q.title)}${score}</h2><div class="q-origin">来源：${sourceLine(q)}</div><div class="question-download"><label><input type="checkbox" data-select-question="${escapeHtml(q.id)}"${selectedQuestions.has(q.id) ? ' checked' : ''} aria-label="勾选${q.topic}第${numbers[q.id]}题">选入练习卷</label><button type="button" data-favorite="${escapeHtml(q.id)}" aria-pressed="false">收藏</button><button data-download-question="${escapeHtml(q.id)}" aria-label="下载${q.topic}第${numbers[q.id]}题 PDF">下载本题 PDF</button></div><div class="q-body">${lazyFigures(presentation[q.id].body)}</div><details class="answers" data-answer="${escapeHtml(q.id)}"${answerOpen ? ' open' : ''}><summary><span>${answerOpen ? '收起' : '查看'}参考答案</span>${chevron}</summary><div class="answer-caption">原卷参考答案与评分细则</div><div class="answer-content"${answerOpen ? ' data-loaded="true"' : ''}>${answerOpen ? lazyFigures(presentation[q.id].answer) : ''}</div></details><details class="discussion-toggle"><summary><span data-discussion-label>讨论与提问</span>${chevron}</summary><section class="question-discussion" data-discussion="${escapeHtml(q.id)}" aria-label="本题讨论"><p class="forum-loading">展开后读取本题讨论。</p></section></details></article>`;
 
 }
@@ -591,21 +598,51 @@ async function fetchJSON(path) {
   try { const r = await fetch(path); if (!r.ok) throw 0; return r.json(); }
   catch (e) { const r = await (window.ChemyMirror ? ChemyMirror.fetch(path) : fetch(path)); if (!r.ok) throw new Error('题库加载失败'); return r.json(); }
 }
-let PRES_INDEX = null;
+let PRES_INDEX = null, PRES_MAP = null;
+const loadedShards = new Set();
+const shardLoading = new Map();
+async function ensureMap() {
+  if (PRES_MAP) return;
+  try { PRES_MAP = await (await fetch(`presentation-map.json?v=${ASSET_VER}`)).json(); }
+  catch (e) { PRES_MAP = {}; }
+}
+// 只标记专题可浏览，不预先下载整个专题
 async function ensureTopic(topic) {
-  if (loadedTopics.has(topic)) return;
-  const i = topicIndex[topic];
-  if (i === undefined) return;
-  if (!PRES_INDEX) {
-    try { PRES_INDEX = await (await fetch(`presentation-index.json?v=${ASSET_VER}`)).json(); }
-    catch (e) { PRES_INDEX = {}; }
-  }
-  const n = Number(PRES_INDEX[String(i)] || 1);
-  const paths = [];
-  for (let c = 0; c < n; c++) paths.push(`presentation-${i}-${c}.json?v=${ASSET_VER}`);
-  const parts = await Promise.all(paths.map(fetchJSON));
-  parts.forEach(p => Object.assign(presentation, p));
+  if (topicIndex[topic] === undefined) return;
+  await ensureMap();
   loadedTopics.add(topic);
+}
+// 按需加载单题所在分片
+async function ensureQuestion(qid) {
+  if (presentation[qid]) return true;
+  await ensureMap();
+  const shard = PRES_MAP && PRES_MAP[qid];
+  if (!shard) return false;
+  if (!loadedShards.has(shard)) {
+    if (!shardLoading.has(shard)) {
+      shardLoading.set(shard, fetchJSON(`presentation-${shard}.json?v=${ASSET_VER}`)
+        .then(part => { Object.assign(presentation, part); loadedShards.add(shard); })
+        .catch(() => {}).finally(() => shardLoading.delete(shard)));
+    }
+    await shardLoading.get(shard);
+  }
+  return !!presentation[qid];
+}
+// 预取当前可视范围内的题目（列表滚动时调用）
+async function ensureVisible(list) {
+  const ids = list.map(q => q.id).filter(id => !presentation[id]);
+  if (!ids.length) return;
+  await ensureMap();
+  const shards = [...new Set(ids.map(id => PRES_MAP && PRES_MAP[id]).filter(Boolean))];
+  await Promise.all(shards.map(shard => {
+    if (loadedShards.has(shard)) return null;
+    if (!shardLoading.has(shard)) {
+      shardLoading.set(shard, fetchJSON(`presentation-${shard}.json?v=${ASSET_VER}`)
+        .then(part => { Object.assign(presentation, part); loadedShards.add(shard); })
+        .catch(() => {}).finally(() => shardLoading.delete(shard)));
+    }
+    return shardLoading.get(shard);
+  }));
 }
 async function ensureAllPresentation() {
   await Promise.all(topics.map(t => ensureTopic(t)));
