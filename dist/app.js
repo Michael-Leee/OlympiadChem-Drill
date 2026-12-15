@@ -4,11 +4,11 @@ const topics = ['有机化学','高分子化学','晶体化学','无机综合与
 const slugs = ['organic','polymer','crystal','inference','elements','equilibrium','electrochemistry','kinetics','analysis'];
 const slugByTopic = Object.fromEntries(topics.map((t,i) => [t,slugs[i]]));
 const PDF_BASE = 'https://raw.githubusercontent.com/Michael-Leee/OlympiadChem-Drill/main/dist/downloads/';
-const ASSET_VER = 'mineru-all-v33';  // PDFs served from raw: excluded from Pages artifact (size limit)
+const ASSET_VER = 'mineru-all-v34';  // PDFs served from raw: excluded from Pages artifact (size limit)
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const realEditionOf = q => q.displayEdition ?? q.realEdition ?? q.edition ?? 39;
-const sourceOf = q => q.source || (q.edition === 0 ? 'league' : (q.edition === 41 || q.edition === 38 || q.edition === 39) ? 'huaying' : 'chemy');
+const sourceOf = q => q.source || (q.edition === 0 ? 'league' : 'chemy');
 const SOURCE_RANK = {guochu:0, chemy:1, huaying:2, gcho:3, ucho:4, qby:5, flchem:6, tbn:6, gamma:6, league:9};
 const sourceRank = s => SOURCE_RANK[s] ?? 5;
 const editionOf = q => realEditionOf(q);
@@ -424,7 +424,7 @@ function renderFilters() {
 function renderDirectory(list) {
   let expanded = expandedByTopic.get(activeTopic);
   if (!expanded) {
-    expanded = new Set(list.length ? [`edition-${editionOf(list[0])}`, `paper-${paperKey(list[0])}`] : []);
+    expanded = new Set();
     expandedByTopic.set(activeTopic,expanded);
   }
   $('directory-count').textContent = `${list.length} 道题 · 点击标题定位原题`;
@@ -905,7 +905,7 @@ window.addEventListener('resize',() => { if (ready && selectedQuestions.size) up
 
 async function loadLibrary() {
   try {
-    const [data,numbering,summaryData] = await Promise.all(['questions.json?v=mineru-all-v33','numbering.json?v=mineru-all-v33','summaries.json?v=mineru-all-v33'].map(async path => {
+    const [data,numbering,summaryData] = await Promise.all(['questions.json?v=mineru-all-v34','numbering.json?v=mineru-all-v34','summaries.json?v=mineru-all-v34'].map(async path => {
       // Big JSONs (questions/presentation ~40MB) must load from the same origin: the racing mirror often returns a truncated stream and response.json() then throws -> whole site shows '无法加载'.
       let response;
       try { response = await fetch(path); }
