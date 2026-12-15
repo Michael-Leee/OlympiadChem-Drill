@@ -4,7 +4,7 @@ const topics = ['有机化学','高分子化学','晶体化学','无机综合与
 const slugs = ['organic','polymer','crystal','inference','elements','equilibrium','electrochemistry','kinetics','analysis'];
 const slugByTopic = Object.fromEntries(topics.map((t,i) => [t,slugs[i]]));
 const PDF_BASE = 'https://raw.githubusercontent.com/Michael-Leee/OlympiadChem-Drill/main/dist/downloads/';
-const ASSET_VER = 'mineru-all-v26';  // PDFs served from raw: excluded from Pages artifact (size limit)
+const ASSET_VER = 'mineru-all-v27';  // PDFs served from raw: excluded from Pages artifact (size limit)
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const realEditionOf = q => q.displayEdition ?? q.realEdition ?? q.edition ?? 39;
@@ -469,14 +469,18 @@ function renderQuestion(q) {
     const score = q.points == null ? '' : `（${q.points} 分${q.percent == null ? '' : '，占 '+q.percent+'%'}）`;
     const answerOpen = openAnswers.has(q.id);
     if (!presentation[q.id]) {
-      ensureQuestion(q.id).then(ok => {
-        if (!ok) return;
-        const y = window.scrollY; render(); window.scrollTo(0, y);
-      });
       return `<article class="question is-loading" id="${escapeHtml(q.id)}" tabindex="-1"><div class="q-meta"><span class="topic-badge">${q.topic}</span><span>专题第 ${numbers[q.id]} 题</span></div><p class="q-loading">正在读取本题正文…</p></article>`;
     }
     return `<article class="question" id="${escapeHtml(q.id)}" tabindex="-1"><div class="q-meta"><span class="topic-badge">${q.topic}</span><span>专题第 ${numbers[q.id]} 题</span>${q.points == null ? '' : `<span>${q.points} 分</span>`}</div><h2 class="q-title">第 ${numbers[q.id]} 题　${presentation[q.id].titleHtml || q.titleHtml || escapeHtml(q.title)}${score}</h2><div class="q-origin">来源：${sourceLine(q)}</div><div class="question-download"><label><input type="checkbox" data-select-question="${escapeHtml(q.id)}"${selectedQuestions.has(q.id) ? ' checked' : ''} aria-label="勾选${q.topic}第${numbers[q.id]}题">选入练习卷</label><button type="button" data-favorite="${escapeHtml(q.id)}" aria-pressed="false">收藏</button><button data-download-question="${escapeHtml(q.id)}" aria-label="下载${q.topic}第${numbers[q.id]}题 PDF">下载本题 PDF</button></div><div class="q-body">${lazyFigures(presentation[q.id].body)}</div><details class="answers" data-answer="${escapeHtml(q.id)}"${answerOpen ? ' open' : ''}><summary><span>${answerOpen ? '收起' : '查看'}参考答案</span>${chevron}</summary><div class="answer-caption">原卷参考答案与评分细则</div><div class="answer-content"${answerOpen ? ' data-loaded="true"' : ''}>${answerOpen ? lazyFigures(presentation[q.id].answer) : ''}</div></details><details class="discussion-toggle"><summary><span data-discussion-label>讨论与提问</span>${chevron}</summary><section class="question-discussion" data-discussion="${escapeHtml(q.id)}" aria-label="本题讨论"><p class="forum-loading">展开后读取本题讨论。</p></section></details></article>`;
 
+}
+let lazyObserver = null, lazyRenderFrame = 0;
+function scheduleLazyRender() {
+  if (lazyRenderFrame) return;
+  lazyRenderFrame = requestAnimationFrame(() => {
+    lazyRenderFrame = 0;
+    const y = window.scrollY; render(); window.scrollTo(0, y);
+  });
 }
 function render() {
   document.body.classList.toggle('show-community',!!window.communityView);
@@ -523,6 +527,16 @@ function render() {
     if (visible[0]) markQuestion(visible[0].target.id);
   }, {rootMargin:'-140px 0px -60% 0px',threshold:0});
   document.querySelectorAll('.question').forEach(article => observer.observe(article));
+  lazyObserver?.disconnect();
+  lazyObserver = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      const id = e.target.id;
+      lazyObserver.unobserve(e.target);
+      ensureQuestion(id).then(ok => { if (ok) scheduleLazyRender(); });
+    }
+  }, {rootMargin:'900px 0px 900px 0px'});
+  document.querySelectorAll('.question.is-loading').forEach(article => lazyObserver.observe(article));
   if (activeQuestion) markQuestion(activeQuestion,true);
   else if (list.length) markQuestion(list[0].id);
 }
@@ -864,7 +878,7 @@ window.addEventListener('resize',() => { if (ready && selectedQuestions.size) up
 
 async function loadLibrary() {
   try {
-    const [data,numbering,summaryData] = await Promise.all(['questions.json?v=mineru-all-v25','numbering.json?v=mineru-all-v25','summaries.json?v=mineru-all-v20'].map(async path => {
+    const [data,numbering,summaryData] = await Promise.all(['questions.json?v=mineru-all-v27','numbering.json?v=mineru-all-v27','summaries.json?v=mineru-all-v27'].map(async path => {
       // Big JSONs (questions/presentation ~40MB) must load from the same origin: the racing mirror often returns a truncated stream and response.json() then throws -> whole site shows '无法加载'.
       let response;
       try { response = await fetch(path); }
