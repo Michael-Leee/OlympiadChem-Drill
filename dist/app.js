@@ -4,7 +4,7 @@ const topics = ['有机化学','高分子化学','晶体化学','无机综合与
 const slugs = ['organic','polymer','crystal','inference','elements','equilibrium','electrochemistry','kinetics','analysis'];
 const slugByTopic = Object.fromEntries(topics.map((t,i) => [t,slugs[i]]));
 const PDF_BASE = 'https://raw.githubusercontent.com/Michael-Leee/OlympiadChem-Drill/main/dist/downloads/';
-const ASSET_VER = 'mineru-all-v27';  // PDFs served from raw: excluded from Pages artifact (size limit)
+const ASSET_VER = 'mineru-all-v28';  // PDFs served from raw: excluded from Pages artifact (size limit)
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const realEditionOf = q => q.displayEdition ?? q.realEdition ?? q.edition ?? 39;
@@ -474,14 +474,7 @@ function renderQuestion(q) {
     return `<article class="question" id="${escapeHtml(q.id)}" tabindex="-1"><div class="q-meta"><span class="topic-badge">${q.topic}</span><span>专题第 ${numbers[q.id]} 题</span>${q.points == null ? '' : `<span>${q.points} 分</span>`}</div><h2 class="q-title">第 ${numbers[q.id]} 题　${presentation[q.id].titleHtml || q.titleHtml || escapeHtml(q.title)}${score}</h2><div class="q-origin">来源：${sourceLine(q)}</div><div class="question-download"><label><input type="checkbox" data-select-question="${escapeHtml(q.id)}"${selectedQuestions.has(q.id) ? ' checked' : ''} aria-label="勾选${q.topic}第${numbers[q.id]}题">选入练习卷</label><button type="button" data-favorite="${escapeHtml(q.id)}" aria-pressed="false">收藏</button><button data-download-question="${escapeHtml(q.id)}" aria-label="下载${q.topic}第${numbers[q.id]}题 PDF">下载本题 PDF</button></div><div class="q-body">${lazyFigures(presentation[q.id].body)}</div><details class="answers" data-answer="${escapeHtml(q.id)}"${answerOpen ? ' open' : ''}><summary><span>${answerOpen ? '收起' : '查看'}参考答案</span>${chevron}</summary><div class="answer-caption">原卷参考答案与评分细则</div><div class="answer-content"${answerOpen ? ' data-loaded="true"' : ''}>${answerOpen ? lazyFigures(presentation[q.id].answer) : ''}</div></details><details class="discussion-toggle"><summary><span data-discussion-label>讨论与提问</span>${chevron}</summary><section class="question-discussion" data-discussion="${escapeHtml(q.id)}" aria-label="本题讨论"><p class="forum-loading">展开后读取本题讨论。</p></section></details></article>`;
 
 }
-let lazyObserver = null, lazyRenderFrame = 0;
-function scheduleLazyRender() {
-  if (lazyRenderFrame) return;
-  lazyRenderFrame = requestAnimationFrame(() => {
-    lazyRenderFrame = 0;
-    const y = window.scrollY; render(); window.scrollTo(0, y);
-  });
-}
+let lazyObserver = null;
 function render() {
   document.body.classList.toggle('show-community',!!window.communityView);
   $('community-content').hidden=!window.communityView;
@@ -531,13 +524,16 @@ function render() {
   lazyObserver = new IntersectionObserver(entries => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
-      const id = e.target.id;
       lazyObserver.unobserve(e.target);
-      ensureQuestion(id).then(ok => { if (ok) scheduleLazyRender(); });
+      ensureQuestion(e.target.id).then(ok => { if (ok) refreshLoadedQuestions(); });
     }
   }, {rootMargin:'900px 0px 900px 0px'});
   document.querySelectorAll('.question.is-loading').forEach(article => lazyObserver.observe(article));
-  if (activeQuestion) markQuestion(activeQuestion,true);
+  backgroundLoadTopic();
+  if (activeQuestion) {
+    ensureQuestion(activeQuestion).then(ok => { if (ok) refreshLoadedQuestions(); });
+    markQuestion(activeQuestion,true);
+  }
   else if (list.length) markQuestion(list[0].id);
 }
 function scrollToQuestion(id, focus = true) {
@@ -626,37 +622,68 @@ async function ensureTopic(topic) {
   await ensureMap();
   loadedTopics.add(topic);
 }
-// 按需加载单题所在分片
+function ensureShard(shard) {
+  if (loadedShards.has(shard)) return Promise.resolve();
+  if (!shardLoading.has(shard)) {
+    shardLoading.set(shard, fetchJSON(`presentation-${shard}.json?v=${ASSET_VER}`)
+      .then(part => { Object.assign(presentation, part); loadedShards.add(shard); })
+      .catch(() => {})
+      .finally(() => shardLoading.delete(shard)));
+  }
+  return shardLoading.get(shard);
+}
+// 按需加载单题所在分片（可见/点开的题走这里，插队优先）
 async function ensureQuestion(qid) {
   if (presentation[qid]) return true;
   await ensureMap();
   const shard = PRES_MAP && PRES_MAP[qid];
   if (!shard) return false;
-  if (!loadedShards.has(shard)) {
-    if (!shardLoading.has(shard)) {
-      shardLoading.set(shard, fetchJSON(`presentation-${shard}.json?v=${ASSET_VER}`)
-        .then(part => { Object.assign(presentation, part); loadedShards.add(shard); })
-        .catch(() => {}).finally(() => shardLoading.delete(shard)));
-    }
-    await shardLoading.get(shard);
-  }
+  await ensureShard(shard);
   return !!presentation[qid];
 }
-// 预取当前可视范围内的题目（列表滚动时调用）
-async function ensureVisible(list) {
-  const ids = list.map(q => q.id).filter(id => !presentation[id]);
-  if (!ids.length) return;
+// 已到达的正文原地替换进页面（不重排、不丢滚动位置）
+function refreshLoadedQuestions() {
+  let changed = false;
+  document.querySelectorAll('.question.is-loading').forEach(el => {
+    const q = byId.get(el.id);
+    if (!q || !presentation[q.id]) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderQuestion(q);
+    const fresh = tmp.firstElementChild;
+    if (!fresh) return;
+    el.replaceWith(fresh);
+    observer?.observe(fresh);
+    changed = true;
+  });
+  if (changed) {
+    window.ChemyAccount?.refreshButtons();
+    window.ChemyForum?.mount();
+    updateSelection();
+    if (activeQuestion) markQuestion(activeQuestion, true);
+  }
+}
+// 后台排队：进入专题后自动把剩余分片慢慢下完（2 并发，不阻塞交互、不依赖滚动）
+let bgEpoch = 0;
+async function backgroundLoadTopic() {
+  const epoch = ++bgEpoch;
   await ensureMap();
-  const shards = [...new Set(ids.map(id => PRES_MAP && PRES_MAP[id]).filter(Boolean))];
-  await Promise.all(shards.map(shard => {
-    if (loadedShards.has(shard)) return null;
-    if (!shardLoading.has(shard)) {
-      shardLoading.set(shard, fetchJSON(`presentation-${shard}.json?v=${ASSET_VER}`)
-        .then(part => { Object.assign(presentation, part); loadedShards.add(shard); })
-        .catch(() => {}).finally(() => shardLoading.delete(shard)));
+  if (epoch !== bgEpoch) return;
+  const order = [], seen = new Set();
+  for (const q of currentList()) {
+    const sh = PRES_MAP && PRES_MAP[q.id];
+    if (sh && !seen.has(sh)) { seen.add(sh); order.push(sh); }
+  }
+  let i = 0;
+  const worker = async () => {
+    while (epoch === bgEpoch && i < order.length) {
+      const shard = order[i++];
+      if (loadedShards.has(shard)) continue;
+      await ensureShard(shard);
+      if (epoch !== bgEpoch) return;
+      if (loadedShards.has(shard)) refreshLoadedQuestions();
     }
-    return shardLoading.get(shard);
-  }));
+  };
+  await Promise.all([worker(), worker()]);
 }
 async function ensureAllPresentation() {
   await Promise.all(topics.map(t => ensureTopic(t)));
@@ -878,7 +905,7 @@ window.addEventListener('resize',() => { if (ready && selectedQuestions.size) up
 
 async function loadLibrary() {
   try {
-    const [data,numbering,summaryData] = await Promise.all(['questions.json?v=mineru-all-v27','numbering.json?v=mineru-all-v27','summaries.json?v=mineru-all-v27'].map(async path => {
+    const [data,numbering,summaryData] = await Promise.all(['questions.json?v=mineru-all-v28','numbering.json?v=mineru-all-v28','summaries.json?v=mineru-all-v28'].map(async path => {
       // Big JSONs (questions/presentation ~40MB) must load from the same origin: the racing mirror often returns a truncated stream and response.json() then throws -> whole site shows '无法加载'.
       let response;
       try { response = await fetch(path); }
