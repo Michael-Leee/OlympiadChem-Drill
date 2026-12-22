@@ -93,13 +93,13 @@ function makeFontUniquifier(doc) {
   };
 }
 
-function raceOne(url, delay) {
+function raceOne(url, delay, timeoutMs) {
   const controller = new AbortController();
   let timer = null, delayTimer = null, cancelled = false;
   const promise = new Promise((resolve, reject) => {
     const go = () => {
       if (cancelled) return;
-      timer = setTimeout(() => controller.abort(), HARD_TIMEOUT_MS);
+      timer = setTimeout(() => controller.abort(), timeoutMs || HARD_TIMEOUT_MS);
       fetch(url, {signal: controller.signal})
         .then(async response => {
           if (!response.ok) { clearTimeout(timer); reject(new Error('HTTP ' + response.status)); return; }
@@ -149,15 +149,36 @@ async function getCuts(version) {
 }
 
 const sourceCache = new Map();
+const SOURCE_VERSION = 'source-export-v5';
+const RAW_BASE = 'https://raw.githubusercontent.com/Michael-Leee/OlympiadChem-Drill/main/dist';
 async function getSource(name) {
   if (sourceCache.has(name)) return sourceCache.get(name);
   self.postMessage({status: '正在读取原卷，首次下载可能需要稍候…'});
-  // Always take the page's own de-watermarked copy.  Third-party mirrors can
-  // serve a stale pre-clean PDF whose watermark would then be baked into the
-  // export, so race-free same-origin reading is required here as well.
-  const res = await fetch('downloads/sources/' + encodeURIComponent(name), {cache: 'no-store'});
-  if (!res.ok) throw new Error('原卷读取失败，请刷新页面后重试。');
-  const doc = await PDFDocument.load(await res.arrayBuffer(), {ignoreEncryption: true});
+  // The PDFs live under dist/downloads/sources in the repository, but the
+  // Pages workflow strips dist/downloads from the published site (to keep the
+  // Pages artifact small).  Read the de-watermarked copies straight from the
+  // repository raw URL, with same-origin (local preview / self-host) and
+  // mirrors as racing fallbacks.  The query string busts old watermark caches.
+  const clean = 'downloads/sources/' + encodeURIComponent(name);
+  const q = '?v=' + SOURCE_VERSION;
+  const sameUrl = new URL(clean, self.location.href).href + q;
+  const rawUrl = RAW_BASE + '/' + clean + q;
+  const isPages = /\.github\.io$/i.test(self.location.hostname);
+  const entries = [];
+  if (!isPages) entries.push(raceOne(sameUrl, 0, 120000));
+  entries.push(raceOne(rawUrl, 0, 120000));
+  for (const base of MIRROR_BASES) entries.push(raceOne(base + '/' + clean + q, 1500, 120000));
+  let buf;
+  try {
+    buf = await Promise.any(entries.map(e => e.promise));
+    entries.forEach(e => e.abort());
+  } catch (_err) {
+    entries.forEach(e => e.abort());
+    const r = await fetch(rawUrl, {cache: 'no-store'});
+    if (!r.ok) throw new Error('原卷读取失败，请检查网络后重试。');
+    buf = await r.arrayBuffer();
+  }
+  const doc = await PDFDocument.load(buf, {ignoreEncryption: true});
   sourceCache.set(name, doc);
   return doc;
 }
