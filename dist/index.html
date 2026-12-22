@@ -8,14 +8,14 @@
   <meta name="description" content="按九个化学专题、届次和试卷查找化学竞赛题目，搜索题干关键词，查看原卷参考答案，下载专题或自选题目 PDF。">
   <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzExNjg1YiIvPjxwYXRoIGQ9Ik0xMCA3aDEyTTEzIDd2OGwtNiAxMGgxOGwtNi0xMFY3TTEwIDIxaDEyIiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4K" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css?v=question-font-v1">
-  <link rel="stylesheet" href="interface.css?v=watermark-v4-clean">
+  <link rel="stylesheet" href="interface.css?v=watermark-v7">
   <link rel="stylesheet" href="ai-paper.css?v=workspace-v2">
   <script src="mirror.js?v=2" defer></script>
-  <link rel="stylesheet" href="vendor/katex/katex.min.css?v=mineru-all-v34">
-<link rel="stylesheet" href="assets/chem-content.css?v=mineru-all-v34">
-<script src="vendor/katex/katex.min.js?v=mineru-all-v34" defer></script>
-<script src="assets/chem-math.js?v=mineru-all-v34" defer></script>
-<script src="app.js?v=mineru-all-v34" defer></script>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css?v=mineru-all-v47">
+<link rel="stylesheet" href="assets/chem-content.css?v=mineru-all-v47">
+<script src="vendor/katex/katex.min.js?v=mineru-all-v47" defer></script>
+<script src="assets/chem-math.js?v=mineru-all-v47" defer></script>
+<script src="app.js?v=mineru-all-v47" defer></script>
   <script src="paper-engine.js?v=topic-conversation-v1" defer></script>
   <script src="lecture-format.js?v=1" defer></script>
   <script src="word-export.js?v=lecture-v3" defer></script>
@@ -28,7 +28,7 @@
 <body class="show-introduction">
   <a class="skip" href="#reading">跳转到题目</a>
   <header class="site-header">
-    <a class="site-brand" href="#about" aria-label="化竞组卷网首页"><img src="assets/logo-wordmark.png?v=mineru-all-v34" alt="ChemDrill 化竞组卷网" width="200" height="61"></a>
+    <a class="site-brand" href="#about" aria-label="化竞组卷网首页"><img src="assets/logo-wordmark.png?v=mineru-all-v47" alt="ChemDrill 化竞组卷网" width="200" height="61"></a>
     <div class="header-tools">
       <button id="account-launch" type="button">登录 / 我的题库</button>
       <button class="ai-launch" id="ai-launch" aria-haspopup="dialog" aria-controls="ai-dialog" disabled>AI 组卷</button>
@@ -70,11 +70,16 @@
         <p><strong>下载单题或自选练习卷。</strong>点击“下载本题 PDF”可保存一道题。需要多道题时，打开“按题目 / 试卷选题”，按题号与名称勾选，也可整卷、整届勾选；选择“全部专题”后，可跨专题选题或一次勾选某一届全部试卷的题目。窗口可按题名或专题题号筛选，如“12、15-18”。选好后点击“下载选题 PDF”，再点击“生成并下载 PDF”。所选题目按专题与题号连续排版，保留编号与出处，只含题目，不附答案。</p>
         <p><strong>下载整个专题。</strong>点击“专题题目 PDF”或“专题答案 PDF”，分别保存完整的题目册与答案册。这两个按钮下载本专题全部题目或答案，不受当前届次、试卷筛选影响。题与题连续排版，页满后自然换页，方便打印练习与对照答案。</p>
       </section>
+      <section class="intro-usage" aria-labelledby="zhixin-title">
+        <h2 id="zhixin-title">关于质心试题</h2>
+        <p>站内收录的质心（ZCHEM）GChO、UChO 模拟题，多来源于质心内部资料：原卷只附手写答案与评分草稿，不少手写推导、批注与图表难以准确还原，站内题目与答案均按原卷扫描件识别整理，排版与文字难免有所疏漏，请以原卷为准。</p>
+        <p>如需查阅完整原卷、手写答案与更多质心资料，可前往 <a href="https://pan.baidu.com/s/11SSo3_LbCW-vl9mQ6s_wdw?pwd=bxbp" target="_blank" rel="noopener noreferrer">百度网盘分享页面</a>（提取码：bxbp）获取。</p>
+      </section>
       <a class="intro-browse" href="#organic">浏览专题题目</a>
       <footer class="copyright">题目与参考答案版权归化学奥林匹克原命题组所有，仅供学术交流使用，请勿用于任何形式的商业用途。</footer>
     </section>
     <div class="reading" id="reading" tabindex="-1" hidden>
-      <img class="reader-watermark" src="assets/logo-watermark.png?v=mineru-all-v34" alt="" aria-hidden="true" width="700" height="280">
+      <img class="reader-watermark" src="assets/logo-watermark.png?v=mineru-all-v47" alt="" aria-hidden="true" width="700" height="280">
       <div class="topic-head"><div><h1 id="topic-title">化学竞赛专题题库</h1><p id="topic-summary" role="status">正在加载题库，请稍候…</p></div><div class="downloads" id="downloads"></div></div>
       <div class="selection-tools" id="selection-tools"><button id="select-visible" aria-haspopup="dialog" aria-controls="question-picker">按题目 / 试卷选题</button><span id="selection-count" role="status">已选 0 题</span><button id="download-selected" disabled>下载选题 PDF</button><button id="clear-selection" disabled>清空</button></div>
       <section id="favorites-controls" hidden aria-label="收藏筛选"><div class="account-actions"><label>专题<select id="favorites-topic"><option value="all">全部专题</option></select></label><label>搜索收藏<input id="favorites-search" type="search" placeholder="题名、题干关键词"></label></div><label class="auto-favorite-label"><input type="checkbox" data-auto-favorite checked>保存或下载组卷后自动收藏</label><p id="favorites-status" role="status"></p><button id="favorites-login" type="button">登录查看收藏</button><div class="account-actions"><button id="favorites-prev">上一页</button><span id="favorites-page"></span><button id="favorites-next">下一页</button></div></section>

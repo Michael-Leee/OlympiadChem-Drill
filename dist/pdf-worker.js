@@ -14,14 +14,84 @@
    Mirror racing is preserved from v3 (a full-body race, not a headers-only
    race, because github.io has fast TTFB). */
 importScripts('vendor/pdf-lib.min.js');
-const {PDFDocument, PageSizes, StandardFonts, rgb} = PDFLib;
+const {PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PageSizes, StandardFonts, rgb} = PDFLib;
 
 const MIRROR_BASES = [
-  'https://ghfast.top/https://raw.githubusercontent.com/Michael-Leee/Chemy-/main/dist',
-  'https://gh-proxy.com/https://raw.githubusercontent.com/Michael-Leee/Chemy-/main/dist'
+  'https://ghfast.top/https://raw.githubusercontent.com/Michael-Leee/OlympiadChem-Drill/main/dist',
+  'https://gh-proxy.com/https://raw.githubusercontent.com/Michael-Leee/OlympiadChem-Drill/main/dist'
 ];
 const SAME_ORIGIN_DELAY_MS = 4000;
 const HARD_TIMEOUT_MS = 20000;
+
+// When pages from several source PDFs are embedded into one exported file,
+// their subsets often share the same PostScript name (e.g. several
+// "BCDFEE+SimSun").  Some viewers cache fonts by that name and then drop or
+// garble text on later pages.  Give every embedded font object a unique
+// subset prefix right after pdf-lib creates its Form XObject.
+// Different exports must never reuse the same subset names: a long-lived PDF
+// viewer can cache fonts by PostScript name across documents, and a name
+// reused for a different glyph subset makes text vanish.  Start at a random
+// point in the 26^6 namespace instead of always counting from AAAAAA.
+let fontSeq = (Math.floor(Date.now() / 1000) * 7919
+  + Math.floor(Math.random() * 100000)) % 308915776;
+function subsetTag(n) {
+  let s = '';
+  for (let i = 0; i < 6; i++) { s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26); }
+  return s;
+}
+function makeFontUniquifier(doc) {
+  function lookup(o) { return o instanceof PDFRef ? doc.context.lookup(o) : o; }
+  function asDict(o) {
+    o = lookup(o);
+    if (o instanceof PDFDict) return o;
+    if (o && o.dict instanceof PDFDict) return o.dict;
+    return null;
+  }
+  return function uniquify(xobjRef) {
+    const visited = new Set();
+    function renameFont(fd) {
+      if (!fd || fd.__fontRenamed) return;
+      fd.__fontRenamed = true;
+      const bf = fd.get(PDFName.of('BaseFont'));
+      const old = bf && bf.decodeText ? bf.decodeText() : 'Font';
+      const suffix = old.includes('+') ? old.slice(old.indexOf('+') + 1) : old;
+      const newName = subsetTag(fontSeq = (fontSeq + 1) % 308915776) + '+' + suffix;
+      fd.set(PDFName.of('BaseFont'), PDFName.of(newName));
+      const df = lookup(fd.get(PDFName.of('DescendantFonts')));
+      if (df instanceof PDFArray) {
+        for (let i = 0; i < df.size(); i++) {
+          const d = asDict(df.lookup(i));
+          if (!d) continue;
+          d.set(PDFName.of('BaseFont'), PDFName.of(newName));
+          const desc = asDict(d.get(PDFName.of('FontDescriptor')));
+          if (desc) desc.set(PDFName.of('FontName'), PDFName.of(newName));
+        }
+      }
+      const desc = asDict(fd.get(PDFName.of('FontDescriptor')));
+      if (desc) desc.set(PDFName.of('FontName'), PDFName.of(newName));
+    }
+    function walkResources(res) {
+      res = asDict(res);
+      if (!res || visited.has(res)) return;
+      visited.add(res);
+      const fonts = asDict(res.get(PDFName.of('Font')));
+      if (fonts) {
+        for (const [, v] of fonts.entries()) renameFont(asDict(v));
+      }
+      const xobjs = asDict(res.get(PDFName.of('XObject')));
+      if (xobjs) {
+        for (const [, v] of xobjs.entries()) {
+          const xo = asDict(v);
+          if (!xo) continue;
+          const r = xo.get(PDFName.of('Resources'));
+          if (r) walkResources(r);
+        }
+      }
+    }
+    const form = asDict(xobjRef);
+    if (form) walkResources(form.get(PDFName.of('Resources')));
+  };
+}
 
 function raceOne(url, delay) {
   const controller = new AbortController();
@@ -66,7 +136,12 @@ async function fetchFast(rel) {
 let cutsData = null;
 async function getCuts(version) {
   if (!cutsData) {
-    const buf = await fetchFast('source-cuts.json?v=' + encodeURIComponent(version));
+    // The crop index must match the page's data snapshot.  Reading it from a
+    // third-party mirror can race a stale deploy and make new questions look
+    // like they have no coordinates, so this small file is always same-origin.
+    const res = await fetch('source-cuts.json?v=' + encodeURIComponent(version), {cache: 'no-store'});
+    if (!res.ok) throw new Error('裁切索引读取失败，请刷新页面后重试。');
+    const buf = await res.arrayBuffer();
     cutsData = JSON.parse(new TextDecoder().decode(buf));
   }
   if (cutsData.version !== version) throw new Error('题库正在更新，请刷新页面后重试。');
@@ -77,7 +152,12 @@ const sourceCache = new Map();
 async function getSource(name) {
   if (sourceCache.has(name)) return sourceCache.get(name);
   self.postMessage({status: '正在读取原卷，首次下载可能需要稍候…'});
-  const doc = await PDFDocument.load(await fetchFast('downloads/sources/' + name));
+  // Always take the page's own de-watermarked copy.  Third-party mirrors can
+  // serve a stale pre-clean PDF whose watermark would then be baked into the
+  // export, so race-free same-origin reading is required here as well.
+  const res = await fetch('downloads/sources/' + encodeURIComponent(name), {cache: 'no-store'});
+  if (!res.ok) throw new Error('原卷读取失败，请刷新页面后重试。');
+  const doc = await PDFDocument.load(await res.arrayBuffer(), {ignoreEncryption: true});
   sourceCache.set(name, doc);
   return doc;
 }
@@ -95,6 +175,7 @@ self.onmessage = async ({data}) => {
     const margin = 48, bottomMargin = 55;
     const font = await out.embedFont(StandardFonts.TimesRoman);
     const copiedCache = new Map();
+    const uniquifyFonts = makeFontUniquifier(out);
     let page = null, cursor = 0, pageCount = 0;
     const placements = [];
 
@@ -126,6 +207,12 @@ self.onmessage = async ({data}) => {
       if (nh < 2) return 0;
       const embedded = await out.embedPage(src, {
         left: 0, right: sw, top: clipTop, bottom: clipBottom});
+      const origEmbed = embedded.embedder.embedIntoContext.bind(embedded.embedder);
+      embedded.embedder.embedIntoContext = async (ctx, ref) => {
+        const r = await origEmbed(ctx, ref);
+        uniquifyFonts(r);
+        return r;
+      };
       const dh = nh * scale, dw = sw * scale;
       page.drawPage(embedded, {x: (W - dw) / 2, y: cursor - dh,
         xScale: scale, yScale: scale});
@@ -157,7 +244,18 @@ self.onmessage = async ({data}) => {
           if (y - cur > fitSrc + 0.5) break;
           split = y;
         }
-        if (split == null) { newPage(); continue; }
+        if (split == null) {
+          // Nothing is split on a fresh page yet the band is taller than a
+          // full page (no cut line at all): take one page worth of content so
+          // the loop always makes progress instead of spinning forever.
+          if (cursor >= H - margin - 0.5) {
+            await drawSlice(src, cur, cur + fitSrc, scale);
+            cur += fitSrc;
+            continue;
+          }
+          newPage();
+          continue;
+        }
         await drawSlice(src, cur, split, scale);
         cur = split;
       }

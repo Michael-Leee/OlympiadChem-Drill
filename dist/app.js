@@ -4,31 +4,33 @@ const topics = ['有机化学','高分子化学','晶体化学','无机综合与
 const slugs = ['organic','polymer','crystal','inference','elements','equilibrium','electrochemistry','kinetics','analysis'];
 const slugByTopic = Object.fromEntries(topics.map((t,i) => [t,slugs[i]]));
 const PDF_BASE = 'https://raw.githubusercontent.com/Michael-Leee/OlympiadChem-Drill/main/dist/downloads/';
-const ASSET_VER = 'mineru-all-v34';  // PDFs served from raw: excluded from Pages artifact (size limit)
+const ASSET_VER = 'mineru-all-v47';  // PDFs served from raw: excluded from Pages artifact (size limit)
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const realEditionOf = q => q.displayEdition ?? q.realEdition ?? q.edition ?? 39;
-const sourceOf = q => q.source || (q.edition === 0 ? 'league' : 'chemy');
-const SOURCE_RANK = {guochu:0, chemy:1, huaying:2, gcho:3, ucho:4, qby:5, flchem:6, tbn:6, gamma:6, league:9};
+const sourceOf = q => q.source || (q.edition === 0 ? 'league' : (q.edition >= 1 && q.edition <= 31) ? 'xcho' : 'chemy');
+const SOURCE_RANK = {guochu:0, chemy:1, huaying:2, xcho:2, gcho:3, ucho:4, qby:5, flchem:6, tbn:6, gamma:6, league:9};
 const sourceRank = s => SOURCE_RANK[s] ?? 5;
 const editionOf = q => realEditionOf(q);
 const paperKey = q => {
   const src = sourceOf(q), e = realEditionOf(q);
   if (src === 'chemy' && e === 39) return String(q.paper);       // 历史特例
+  if (['gcho','ucho','qby','flchem','tbn','gamma'].includes(src)) return `${q.edition}-${src}-${q.paper}`;
   return `${e}-${src}-${q.paper}`;
 };
 const groupKeyOf = q => { const s = sourceOf(q); if (['gcho','ucho','qby','flchem','tbn','gamma'].includes(s)) return `${q.edition}-${s}`; return `${realEditionOf(q)}-${s}`; };
 const editionLabel = (e, src) => {
+  if (src === 'league') return 'Chemy 联考';
   if (String(e) === '0') return '质心联赛';
   if (src === 'huaying' || String(e) === '41') return `化英社${e === 41 ? 40 : e}届`;
   if (src === 'guochu') return `第${e}届国初`;
-  if (src === 'gcho') return `质心（${e}）国初模拟`;
-  if (src === 'ucho') return `质心（${e}）决赛模拟`;
+  if (src === 'gcho' || src === 'ucho') return '质心试题';
+  if (src === 'xcho') return `第${e}届`;
   if (src === 'chemy') return `chemy第${e}届`;
   return `${e}届`;
 };
 
-const ORG_BY_SOURCE = {guochu:'国初真题', gcho:'质心', ucho:'质心', chemy:'质心', huaying:'化英社', flchem:'FL', league:'质心', qby:'清北营', tbn:'TBN', gamma:'γChO'};
+const ORG_BY_SOURCE = {guochu:'国初真题', gcho:'质心', ucho:'质心', chemy:'Chemy', xcho:'学而思', huaying:'化英社', flchem:'FL', league:'Chemy', qby:'清北营', tbn:'TBN', gamma:'γChO'};
 const orgOf = q => {
   const lab = String(q.sourcePaperLabel || '');
   if (/清北营/.test(lab)) return '清北营';
@@ -158,7 +160,7 @@ function startExport(kind='questions') {
   const snapshot=exportItems.slice(),label=answers?'答案':'题目';
   exportBusy = true; $('export-start').disabled = true; $('export-answers').disabled = true;
   $('export-status').textContent = `正在准备${label}…`;
-  try { exportWorker = new Worker('pdf-worker.js?v=source-export-v4'); }
+  try { exportWorker = new Worker('pdf-worker.js?v=source-export-v5'); }
   catch (_) { exportFailed('PDF 工具暂时无法启动，请刷新页面后重试。',button,label); return; }
   exportWorker.onerror = () => exportFailed('PDF 工具加载失败，请检查网络后重试。',button,label);
   exportWorker.onmessage = ({data}) => {
@@ -338,7 +340,15 @@ function paperLabel(key) { return paperLabels.get(String(key)) || ''; }
 function shortPaperLabel(q) {
   if (sourceOf(q) === 'guochu') return q.sourcePaperLabel || `国初真题`;
   if (sourceOf(q) === 'gcho' || sourceOf(q) === 'ucho') return q.sourcePaperLabel || '质心试题';
-  return editionOf(q) === 0 ? `第${q.paper}届联赛` : q.sourcePaperLabel || `模拟试题 ${q.paper}`;
+  if (sourceOf(q) === 'league' || editionOf(q) === 0) return `第${q.paper}届Chemy联考`;
+  if (sourceOf(q) === 'xcho') return `第${realEditionOf(q)}届学而思XChO联考`;
+  const lab = q.sourcePaperLabel || `模拟试题 ${q.paper}`;
+  // 目录里化英社只留试卷短标题（机构/届次在上层组名里）
+  if (sourceOf(q) === 'huaying') {
+    const m = lab.match(/^第\s*\d+\s*届化英社化学奥林匹克(?:竞赛)?（(?:初赛|决赛)）\s*(.+)$/);
+    if (m) return m[1];
+  }
+  return lab;
 }
 function editionValues(list) {
   const groups = new Map();
@@ -347,7 +357,7 @@ function editionValues(list) {
     if (!groups.has(k)) {
       const src = sourceOf(q);
       const isSim = ['gcho','ucho','qby','flchem','tbn','gamma'].includes(src);
-      groups.set(k, {e: isSim ? (q.displayEdition ?? q.edition) : realEditionOf(q), src, key: k, label: isSim ? (q.sourcePaperLabel || null) : null});
+      groups.set(k, {e: isSim ? (q.displayEdition ?? q.edition) : realEditionOf(q), src, key: k, label: isSim ? (q.collectionLabel || q.sourcePaperLabel || null) : null});
     }
   }
   return [...groups.values()].sort((a, b) => {
@@ -361,9 +371,11 @@ function editionValues(list) {
 const editionKey = g => g.key || `${g.e}-${g.src}`;
 const groupLabel = g => g.label || editionLabel(g.e, g.src);
 const paperOrd = q => {
+  const p = Number(q && q.paper);
+  if (Number.isFinite(p) && p > 0) return p;
   const m = String((q && q.sourcePaperLabel) || '').match(/模拟试题\s*(\d+)/);
   if (m) return +m[1];
-  return Number(q && q.paper) || 0;
+  return 0;
 };
 function option(value, label, selected) {
   return `<option value="${escapeHtml(value)}"${String(value) === String(selected) ? ' selected' : ''}>${escapeHtml(label)}</option>`;
@@ -428,23 +440,36 @@ function renderDirectory(list) {
     expandedByTopic.set(activeTopic,expanded);
   }
   $('directory-count').textContent = `${list.length} 道题 · 点击标题定位原题`;
-  const ORG_ORDER = ['化学联赛','国初真题','化英社','Chemy 模拟','质心','清北营','γChO','TBN','FL'];
+  const ORG_ORDER = ['国初真题','化英社','Chemy','学而思','质心','清北营','γChO','TBN','FL'];
   const orgRank = o => { const i = ORG_ORDER.indexOf(o); return i < 0 ? 99 : i; };
   const orgList = [...new Set(list.map(orgOf))].sort((a,b) => orgRank(a) - orgRank(b) || a.localeCompare(b,'zh-CN'));
-  const treeHtml = orgList.map(org => {
-    const sub = list.filter(q => orgOf(q) === org);
-    const inner = editionValues(sub).map(g => {
-    const editionQs = list.filter(q => groupKeyOf(q) === editionKey(g));
-    const ekey = `edition-${editionKey(g)}`;
-    const papers = [...new Set(editionQs.map(paperKey))].sort((a,b) => {
-      const qa=editionQs.find(q=>paperKey(q)===a), qb=editionQs.find(q=>paperKey(q)===b);
+  const paperGroupsHtml = (qs, indentClass = '') => {
+    const papers = [...new Set(qs.map(paperKey))].sort((a,b) => {
+      const qa = qs.find(q=>paperKey(q)===a), qb = qs.find(q=>paperKey(q)===b);
       return paperOrd(qa)-paperOrd(qb) || a.localeCompare(b);
     });
-    return `<details class="edition-group" data-group="${ekey}"${expanded.has(ekey) ? ' open' : ''}><summary>${groupLabel(g)}<span class="group-count">${editionQs.length} 题</span></summary>${papers.map(p => {
-      const items = editionQs.filter(q => paperKey(q) === p);
+    return papers.map(p => {
+      const items = qs.filter(q => paperKey(q) === p);
       const pkey = `paper-${p}`;
       return `<details class="paper-group" data-group="${pkey}"${expanded.has(pkey) ? ' open' : ''}><summary>${escapeHtml(shortPaperLabel(items[0]))}<span class="group-count">${items.length} 题</span></summary>${items.map(q => `<a class="directory-item" href="?question=${encodeURIComponent(q.id)}#${slugByTopic[q.topic]}" data-question="${escapeHtml(q.id)}"><span class="directory-number">专题第 ${numbers[q.id]} 题</span>${escapeHtml(questionTitle(q))}</a>`).join('')}</details>`;
-    }).join('')}</details>`;
+    }).join('');
+  };
+  const treeHtml = orgList.map(org => {
+    const sub = list.filter(q => orgOf(q) === org);
+    let leagueFolder = '';
+    let rest = sub;
+    if (org === 'Chemy') {
+      const leagueQs = sub.filter(q => sourceOf(q) === 'league');
+      rest = sub.filter(q => sourceOf(q) !== 'league');
+      if (leagueQs.length) {
+        const lkey = 'sub-league';
+        leagueFolder = `<details class="league-subgroup" data-group="${lkey}"${expanded.has(lkey) ? ' open' : ''}><summary>联考<span class="group-count">${leagueQs.length} 题</span></summary>${paperGroupsHtml(leagueQs)}</details>`;
+      }
+    }
+    const inner = leagueFolder + editionValues(rest).map(g => {
+    const editionQs = rest.filter(q => groupKeyOf(q) === editionKey(g));
+    const ekey = `edition-${editionKey(g)}`;
+    return `<details class="edition-group" data-group="${ekey}"${expanded.has(ekey) ? ' open' : ''}><summary>${groupLabel(g)}<span class="group-count">${editionQs.length} 题</span></summary>${paperGroupsHtml(editionQs)}</details>`;
     }).join('');
     return `<details class="org-group" data-group="org-${escapeHtml(org)}"><summary>${escapeHtml(org)}<span class="group-count">${sub.length} 题</span></summary>${inner}</details>`;
   }).join('');
@@ -501,7 +526,7 @@ function render() {
   const all = byTopic.get(activeTopic) || [], list = currentList();
   document.title = `${activeTopic} · 化学竞赛专题题库`;
   $('topic-title').textContent = activeTopic;
-  const range = selectedPaper !== 'all' ? paperLabel(selectedPaper) : selectedEdition !== 'all' ? (()=>{const [es,ss]=selectedEdition.split('-');return editionLabel(Number(es),ss);})() : `${new Set(list.map(paperKey)).size} 份试卷`;
+  const range = selectedPaper !== 'all' ? paperLabel(selectedPaper) : selectedEdition !== 'all' ? (()=>{const g=editionValues(questions).find(x=>editionKey(x)===selectedEdition);return g?groupLabel(g):'';})() : `${new Set(list.map(paperKey)).size} 份试卷`;
   $('topic-summary').textContent = `${list.length} 道完整大题 · ${range}`;
   $('downloads').innerHTML = selectedEdition === '40'
     ? `<a class="download" href="${PDF_BASE}chemy40-questions.pdf?v=edition40-v1" download title="下载chemy第40届题目合集原卷（22 套，全部专题）">chemy第40届题目合集 PDF</a><a class="download" href="${PDF_BASE}chemy40-answers.pdf?v=edition40-v1" download title="下载第40届参考答案合集原卷（22 套，全部专题）">第40届答案合集 PDF</a>`
@@ -659,7 +684,7 @@ function refreshLoadedQuestions() {
     window.ChemyAccount?.refreshButtons();
     window.ChemyForum?.mount();
     updateSelection();
-    if (activeQuestion) markQuestion(activeQuestion, true);
+    if (activeQuestion) markQuestion(activeQuestion, false);
   }
 }
 // 后台排队：进入专题后自动把剩余分片慢慢下完（2 并发，不阻塞交互、不依赖滚动）
@@ -905,7 +930,7 @@ window.addEventListener('resize',() => { if (ready && selectedQuestions.size) up
 
 async function loadLibrary() {
   try {
-    const [data,numbering,summaryData] = await Promise.all(['questions.json?v=mineru-all-v34','numbering.json?v=mineru-all-v34','summaries.json?v=mineru-all-v34'].map(async path => {
+    const [data,numbering,summaryData] = await Promise.all(['questions.json?v=mineru-all-v47','numbering.json?v=mineru-all-v47','summaries.json?v=mineru-all-v47'].map(async path => {
       // Big JSONs (questions/presentation ~40MB) must load from the same origin: the racing mirror often returns a truncated stream and response.json() then throws -> whole site shows '无法加载'.
       let response;
       try { response = await fetch(path); }
@@ -917,7 +942,7 @@ async function loadLibrary() {
     if (questions.some(q => !Number.isInteger(numbers[q.id]) || summaries[q.id] === undefined)) throw new Error('编号与题库不一致');
     topicIndex = Object.fromEntries(topics.map((t,i)=>[t,i]));
     byId = new Map(questions.map(q => [q.id,q])); byTopic = new Map(topics.map(t => [t,questions.filter(q => q.topic === t)]));
-    for (const q of questions) paperLabels.set(paperKey(q),sourceOf(q)==='guochu' ? `第${realEditionOf(q)}届国初真题` : editionOf(q) === 0 ? `质心联赛 ${q.paper}` : (sourceOf(q)==='chemy' ? `${editionOf(q) === 41 ? '化英社40届' : 'chemy第'+editionOf(q)+'届'} · ${q.sourcePaperLabel || '模拟试题 '+q.paper}` : (String(q.sourcePaperLabel || `${editionOf(q)}届`).replace(/^质心（\d+）/, ''))));
+    for (const q of questions) paperLabels.set(paperKey(q),sourceOf(q)==='guochu' ? `第${realEditionOf(q)}届国初真题` : sourceOf(q) === 'league' ? `第${q.paper}届Chemy联考` : sourceOf(q)==='xcho' ? `第${realEditionOf(q)}届学而思XChO联考` : (sourceOf(q)==='chemy' ? `${editionOf(q) === 41 ? '化英社40届' : 'chemy第'+editionOf(q)+'届'} · ${q.sourcePaperLabel || '模拟试题 '+q.paper}` : (String(q.sourcePaperLabel || `${editionOf(q)}届`).replace(/^质心（\d+）/, ''))));
     $('library-status').textContent = `${questions.length} 道题 · ${new Set(questions.map(paperKey)).size} 份试卷`;
     $('search-topic').innerHTML = option('all','全部专题','all')+topics.map(t => option(t,t,'all')).join('');
     $('search-edition').innerHTML = option('all','全部届次','all')+editionValues(questions).map(g => option(editionKey(g),groupLabel(g),'all')).join('');

@@ -1,7 +1,7 @@
 /* Styles for MinerU-generated content: KaTeX equations, real tables, figures. */
 .chem-math--display{margin:14px 0;padding:2px 0;max-width:100%;overflow-x:auto;overflow-y:hidden;text-align:center}
 .chem-math--display .katex-display{margin:.4em 0}
-.chem-math:not(.chem-math--display){white-space:nowrap}
+.chem-math:not(.chem-math--display){display:inline-block;max-width:100%;white-space:nowrap;overflow-x:auto;overflow-y:hidden;vertical-align:bottom;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
 .chem-math .katex{font-size:1.03em}
 .chem-math.katex-error, .chem-math--display.katex-error{color:#b91c1c}
 .chem-math-fallback{font-style:italic;color:#52606d}
