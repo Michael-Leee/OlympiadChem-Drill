@@ -4,12 +4,12 @@ const topics = ['有机化学','高分子化学','晶体化学','无机综合与
 const slugs = ['organic','polymer','crystal','inference','elements','equilibrium','electrochemistry','kinetics','analysis'];
 const slugByTopic = Object.fromEntries(topics.map((t,i) => [t,slugs[i]]));
 const PDF_BASE = 'https://raw.githubusercontent.com/Michael-Leee/OlympiadChem-Drill/main/dist/downloads/';
-const ASSET_VER = 'mineru-all-v48';  // PDFs served from raw: excluded from Pages artifact (size limit)
+const ASSET_VER = 'mineru-all-v49';  // PDFs served from raw: excluded from Pages artifact (size limit)
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const realEditionOf = q => q.displayEdition ?? q.realEdition ?? q.edition ?? 39;
 const sourceOf = q => q.source || (q.edition === 0 ? 'league' : (q.edition >= 1 && q.edition <= 31) ? 'xcho' : 'chemy');
-const SOURCE_RANK = {guochu:0, chemy:1, huaying:2, xcho:2, gcho:3, ucho:4, qby:5, flchem:6, tbn:6, gamma:6, league:9};
+const SOURCE_RANK = {guochu:0, chemy:1, huaying:2, xcho:2, gcho:3, ucho:4, qby:5, flchem:6, tbn:6, gamma:6, league:9, cobp:10};
 const sourceRank = s => SOURCE_RANK[s] ?? 5;
 const editionOf = q => realEditionOf(q);
 const paperKey = q => {
@@ -27,10 +27,11 @@ const editionLabel = (e, src) => {
   if (src === 'gcho' || src === 'ucho') return '质心试题';
   if (src === 'xcho') return `第${e}届`;
   if (src === 'chemy') return `chemy第${e}届`;
+  if (src === 'cobp') return `COBP第${e}届`;
   return `${e}届`;
 };
 
-const ORG_BY_SOURCE = {guochu:'国初真题', gcho:'质心', ucho:'质心', chemy:'Chemy', xcho:'学而思', huaying:'化英社', flchem:'FL', league:'Chemy', qby:'清北营', tbn:'TBN', gamma:'γChO'};
+const ORG_BY_SOURCE = {guochu:'国初真题', gcho:'质心', ucho:'质心', chemy:'Chemy', xcho:'学而思', huaying:'化英社', flchem:'FL', league:'Chemy', qby:'清北营', tbn:'TBN', gamma:'γChO', cobp:'COBP'};
 const orgOf = q => {
   const lab = String(q.sourcePaperLabel || '');
   if (/清北营/.test(lab)) return '清北营';
@@ -380,8 +381,35 @@ const paperOrd = q => {
 function option(value, label, selected) {
   return `<option value="${escapeHtml(value)}"${String(value) === String(selected) ? ' selected' : ''}>${escapeHtml(label)}</option>`;
 }
+let readerPages = {}, readerEdits = {corrections:{}};
+function applyReaderEdits(bank, display, numbering, edits) {
+  readerPages = edits.pages || {};
+  for (const q of bank) {
+    const update = (edits.corrections || {})[q.id];
+    if (!update || update.number !== numbering.numberById[q.id]) continue;
+    if (display[q.id]) {
+      for (const key of ['body','answer']) if (update[key]) display[q.id][key] = update[key];
+      if (update.clearTitle) q.title = q.titleHtml = display[q.id].titleHtml = '';
+    } else if (update.clearTitle) {
+      q.title = q.titleHtml = '';
+    }
+  }
+}
+function bookLink(q, answer) {
+  const page = readerPages[q.id]?.[answer ? 1 : 0];
+  if (!page) return '';
+  const kind = answer ? 'answers' : 'questions';
+  const label = answer ? '答案' : '题目';
+  return `<a class="source-page" href="${PDF_BASE}${slugByTopic[q.topic]}-${kind}.pdf?v=${encodeURIComponent(pdfVersion)}#page=${page}" target="_blank" rel="noopener" aria-label="查看${label}原版，专题 PDF 第 ${page} 页">查看原版 · 第 ${page} 页 ↗</a>`;
+}
 function lazyFigures(html) {
-  return html.replace(/<img\b/g, '<img loading="lazy" decoding="async"');
+  return html.replace(/<a\b[^>]*>[\s\S]*?<\/a>|<img\b[^>]*>/g, tag => {
+    const linked = tag.startsWith('<a');
+    const img = tag.replace(/\s+(?:loading|decoding)="[^"]*"/g,'');
+    const lazy = img.replace('<img', '<img loading="lazy" decoding="async"');
+    const src = /\bsrc="(assets\/[^"]+)"/.exec(img);
+    return linked || !src ? lazy : `<a class="reader-image" href="${src[1]}" target="_blank" rel="noopener">${lazy}</a>`;
+  });
 }
 function sourceLine(q) {
   return `${escapeHtml(paperLabel(paperKey(q)))} · 原第 ${q.number} 题　题目合集第 ${escapeHtml(q.questionPages)} 页 · 答案合集第 ${escapeHtml(q.answerPages)} 页${q.answerCorrectionPages ? ' · 官方答案补正第 '+escapeHtml(q.answerCorrectionPages)+' 页' : ''}`;
@@ -440,7 +468,7 @@ function renderDirectory(list) {
     expandedByTopic.set(activeTopic,expanded);
   }
   $('directory-count').textContent = `${list.length} 道题 · 点击标题定位原题`;
-  const ORG_ORDER = ['国初真题','化英社','Chemy','学而思','质心','清北营','γChO','TBN','FL'];
+  const ORG_ORDER = ['国初真题','化英社','Chemy','学而思','质心','清北营','γChO','TBN','FL','COBP'];
   const orgRank = o => { const i = ORG_ORDER.indexOf(o); return i < 0 ? 99 : i; };
   const orgList = [...new Set(list.map(orgOf))].sort((a,b) => orgRank(a) - orgRank(b) || a.localeCompare(b,'zh-CN'));
   const paperGroupsHtml = (qs, indentClass = '') => {
@@ -496,7 +524,7 @@ function renderQuestion(q) {
     if (!presentation[q.id]) {
       return `<article class="question is-loading" id="${escapeHtml(q.id)}" tabindex="-1"><div class="q-meta"><span class="topic-badge">${q.topic}</span><span>专题第 ${numbers[q.id]} 题</span></div><p class="q-loading">正在读取本题正文…</p></article>`;
     }
-    return `<article class="question" id="${escapeHtml(q.id)}" tabindex="-1"><div class="q-meta"><span class="topic-badge">${q.topic}</span><span>专题第 ${numbers[q.id]} 题</span>${q.points == null ? '' : `<span>${q.points} 分</span>`}</div><h2 class="q-title">第 ${numbers[q.id]} 题　${presentation[q.id].titleHtml || q.titleHtml || escapeHtml(q.title)}${score}</h2><div class="q-origin">来源：${sourceLine(q)}</div><div class="question-download"><label><input type="checkbox" data-select-question="${escapeHtml(q.id)}"${selectedQuestions.has(q.id) ? ' checked' : ''} aria-label="勾选${q.topic}第${numbers[q.id]}题">选入练习卷</label><button type="button" data-favorite="${escapeHtml(q.id)}" aria-pressed="false">收藏</button><button data-download-question="${escapeHtml(q.id)}" aria-label="下载${q.topic}第${numbers[q.id]}题 PDF">下载本题 PDF</button></div><div class="q-body">${lazyFigures(presentation[q.id].body)}</div><details class="answers" data-answer="${escapeHtml(q.id)}"${answerOpen ? ' open' : ''}><summary><span>${answerOpen ? '收起' : '查看'}参考答案</span>${chevron}</summary><div class="answer-caption">原卷参考答案与评分细则</div><div class="answer-content"${answerOpen ? ' data-loaded="true"' : ''}>${answerOpen ? lazyFigures(presentation[q.id].answer) : ''}</div></details><details class="discussion-toggle"><summary><span data-discussion-label>讨论与提问</span>${chevron}</summary><section class="question-discussion" data-discussion="${escapeHtml(q.id)}" aria-label="本题讨论"><p class="forum-loading">展开后读取本题讨论。</p></section></details></article>`;
+    return `<article class="question" id="${escapeHtml(q.id)}" tabindex="-1"><div class="q-meta"><span class="topic-badge">${q.topic}</span><span>专题第 ${numbers[q.id]} 题</span>${q.points == null ? '' : `<span>${q.points} 分</span>`}</div><h2 class="q-title">第 ${numbers[q.id]} 题　${presentation[q.id].titleHtml || q.titleHtml || escapeHtml(q.title)}${score}</h2><div class="q-origin">来源：${sourceLine(q)} ${bookLink(q,false)}</div><div class="question-download"><label><input type="checkbox" data-select-question="${escapeHtml(q.id)}"${selectedQuestions.has(q.id) ? ' checked' : ''} aria-label="勾选${q.topic}第${numbers[q.id]}题">选入练习卷</label><button type="button" data-favorite="${escapeHtml(q.id)}" aria-pressed="false">收藏</button><button data-download-question="${escapeHtml(q.id)}" aria-label="下载${q.topic}第${numbers[q.id]}题 PDF">下载本题 PDF</button></div><div class="q-body">${lazyFigures(presentation[q.id].body)}</div><details class="answers" data-answer="${escapeHtml(q.id)}"${answerOpen ? ' open' : ''}><summary><span>${answerOpen ? '收起' : '查看'}参考答案</span>${chevron}</summary><div class="answer-caption">原卷参考答案与评分细则 ${bookLink(q,true)}</div><div class="answer-content"${answerOpen ? ' data-loaded="true"' : ''}>${answerOpen ? lazyFigures(presentation[q.id].answer) : ''}</div></details><details class="discussion-toggle"><summary><span data-discussion-label>讨论与提问</span>${chevron}</summary><section class="question-discussion" data-discussion="${escapeHtml(q.id)}" aria-label="本题讨论"><p class="forum-loading">展开后读取本题讨论。</p></section></details></article>`;
 
 }
 let lazyObserver = null;
@@ -651,7 +679,7 @@ function ensureShard(shard) {
   if (loadedShards.has(shard)) return Promise.resolve();
   if (!shardLoading.has(shard)) {
     shardLoading.set(shard, fetchJSON(`presentation-${shard}.json?v=${ASSET_VER}`)
-      .then(part => { Object.assign(presentation, part); loadedShards.add(shard); })
+      .then(part => { Object.assign(presentation, part); applyReaderEdits(questions, part, {numberById: numbers}, readerEdits); loadedShards.add(shard); })
       .catch(() => {})
       .finally(() => shardLoading.delete(shard)));
   }
@@ -928,9 +956,99 @@ $('search-results').addEventListener('click',event => {
 window.addEventListener('popstate',restoreUrl); window.addEventListener('hashchange',restoreUrl);
 window.addEventListener('resize',() => { if (ready && selectedQuestions.size) updateSelection(); });
 
+(() => {
+  const list = document.getElementById('questions');
+  const scope = '.q-body img, .answer-content img';
+  let dialog, preview, stage, caption, scale, zoom, launcher;
+
+  function status(img) {
+    return (img.closest('a') || img).nextElementSibling?.closest('.figure-error');
+  }
+  list.addEventListener('error', event => {
+    const img = event.target;
+    if (!img.matches?.(scope)) return;
+    const warning = status(img) || document.createElement('div');
+    warning.className = 'figure-error';
+    warning.role = 'status';
+    warning.innerHTML = '图片加载失败，可重试或查看原版 PDF。<button type="button">重新加载</button>';
+    warning.querySelector('button').onclick = () => {
+      const url = new URL(img.src);
+      url.searchParams.set('retry',Date.now());
+      warning.textContent = '正在重新加载…';
+      img.loading = 'eager';
+      img.src = url.href;
+    };
+    (img.closest('a') || img).after(warning);
+  },true);
+  list.addEventListener('load', event => {
+    if (event.target.matches?.(scope)) status(event.target)?.remove();
+  },true);
+
+  function resize(next) {
+    const x = (stage.scrollLeft + stage.clientWidth/2) / Math.max(preview.offsetWidth,1);
+    const y = (stage.scrollTop + stage.clientHeight/2) / Math.max(preview.offsetHeight,1);
+    scale = Math.max(1,Math.min(next,6));
+    const fit = Math.min(stage.clientWidth - 24, (stage.clientHeight - 24) * preview.naturalWidth / preview.naturalHeight, Math.max(740,preview.naturalWidth));
+    preview.style.width = Math.round(fit * scale) + 'px';
+    zoom.textContent = Math.round(scale * 100) + '%';
+    dialog.querySelector('[data-smaller]').disabled = scale <= 1;
+    dialog.querySelector('[data-larger]').disabled = scale >= 6;
+    stage.scrollLeft = x * preview.offsetWidth - stage.clientWidth/2;
+    stage.scrollTop = y * preview.offsetHeight - stage.clientHeight/2;
+  }
+  function createViewer() {
+    dialog = document.createElement('dialog');
+    dialog.className = 'figure-viewer';
+    dialog.setAttribute('aria-labelledby','figure-heading');
+    dialog.innerHTML = `<header><strong id="figure-heading"></strong><button type="button" autofocus data-close>关闭</button></header>
+      <div class="figure-stage" tabindex="0" aria-label="放大后可滚动查看图片"><img alt=""></div>
+      <footer><button type="button" data-smaller aria-label="缩小">−</button><button type="button" data-fit title="适合窗口" aria-label="恢复适合窗口大小">100%</button><button type="button" data-larger aria-label="放大">＋</button><a target="_blank" rel="noopener">打开原图 ↗</a></footer>`;
+    document.body.append(dialog);
+    stage = dialog.querySelector('.figure-stage');
+    caption = dialog.querySelector('strong');
+    preview = dialog.querySelector('img');
+    zoom = dialog.querySelector('[data-fit]');
+    dialog.querySelector('[data-close]').onclick = () => dialog.close();
+    dialog.querySelector('[data-smaller]').onclick = () => resize(scale / 1.5);
+    dialog.querySelector('[data-larger]').onclick = () => resize(scale * 1.5);
+    zoom.onclick = () => resize(1);
+    preview.onload = () => resize(1);
+    preview.onerror = () => { caption.textContent = '无法加载预览，请关闭后重新加载图片'; };
+    preview.onclick = () => resize(scale > 1 ? 1 : 2);
+    dialog.onclose = () => launcher?.focus({preventScroll:true});
+    dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+    dialog.onkeydown = event => {
+      if (['+','=','-','0'].includes(event.key) && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        resize(event.key === '0' ? 1 : event.key === '-' ? scale/1.5 : scale*1.5);
+      }
+    };
+    window.addEventListener('resize', () => {
+      if (dialog.open && preview.naturalWidth) resize(scale);
+    });
+  }
+  list.addEventListener('click',event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    const img = event.target.closest('a')?.querySelector('img') || event.target;
+    if (!img.matches?.(scope) || !img.naturalWidth || !window.HTMLDialogElement) return;
+    event.preventDefault();
+    if (!dialog) createViewer();
+    launcher = img.closest('a') || img;
+    const article = img.closest('article');
+    const part = img.closest('.answer-content') ? '参考答案' : '题目';
+    caption.textContent = article.querySelector('.q-meta').innerText.replace(/\n/g,' · ') + ' · ' + part;
+    preview.alt = img.alt;
+    preview.style.width = '';
+    dialog.querySelector('a').href = img.src;
+    dialog.showModal();
+    scale = 1;
+    preview.src = img.currentSrc || img.src;
+    if (preview.naturalWidth) resize(1);
+  });
+})();
 async function loadLibrary() {
   try {
-    const [data,numbering,summaryData] = await Promise.all(['questions.json?v=mineru-all-v48','numbering.json?v=mineru-all-v48','summaries.json?v=mineru-all-v48'].map(async path => {
+    const [data,numbering,summaryData,edits] = await Promise.all([`questions.json?v=${ASSET_VER}`,`numbering.json?v=${ASSET_VER}`,`summaries.json?v=${ASSET_VER}`,`reader-fixes.json?v=${ASSET_VER}`].map(async path => {
       // Big JSONs (questions/presentation ~40MB) must load from the same origin: the racing mirror often returns a truncated stream and response.json() then throws -> whole site shows '无法加载'.
       let response;
       try { response = await fetch(path); }
@@ -938,6 +1056,7 @@ async function loadLibrary() {
       if (!response.ok) throw new Error('题库加载失败');
       return response.json();
     }));
+    readerEdits = edits || {corrections:{},pages:{}}; readerPages = readerEdits.pages || {};
     questions = data; summaries = summaryData; numbers = numbering.numberById; pdfVersion = numbering.pdfVersion || numbering.version || pdfVersion; numberingVersion = numbering.version;
     if (questions.some(q => !Number.isInteger(numbers[q.id]) || summaries[q.id] === undefined)) throw new Error('编号与题库不一致');
     topicIndex = Object.fromEntries(topics.map((t,i)=>[t,i]));
